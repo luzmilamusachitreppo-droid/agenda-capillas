@@ -480,7 +480,8 @@ with tab_capillas:
 
     estado_por_capilla = {}
     visitas_por_capilla = {}
-    checklist_por_capilla = {}  # capilla -> dict con estado y obs de las 7 zonas
+    checklist_por_capilla = {}  # capilla -> control de fotos del mes que se está viendo (se arma más abajo)
+    checklist_crudo = {}        # capilla -> lo que hay guardado en la hoja (todos los meses)
     for n_fila, fila in enumerate(registros_capillas, start=2):
         if not fila or not fila[0].strip():
             continue
@@ -491,13 +492,16 @@ with tab_capillas:
             visitas_por_capilla.setdefault(nombre_cap, []).append((n_fila, fila[2].strip()))
         if len(fila) > 3 and fila[3].strip():
             try:
-                checklist_por_capilla[nombre_cap] = json.loads(fila[3].strip())
+                import json
+                checklist_crudo[nombre_cap] = json.loads(fila[3].strip())
             except Exception:
                 pass
 
     # ==================================================================
     # RESUMEN DEL MES + MENSAJE PARA WHATSAPP
     # ==================================================================
+    import re
+    import json
     META_VISITAS_MES = 4
     MAX_PRIORIDAD = 3
 
@@ -515,6 +519,37 @@ with tab_capillas:
     )
     anio_sel = int(col_anio.number_input("Año:", min_value=2024, max_value=2100, value=hoy_ar.year, step=1, key="res_anio"))
     nombre_mes = MESES_NOMBRES[f"{mes_sel:02d}"]
+
+    # ------------------------------------------------------------------
+    # REINICIO MENSUAL: las visitas y las tildes del "Detalle por capilla" son las del mes
+    # elegido arriba (por defecto, el mes actual). Cuando empieza un mes nuevo aparecen en blanco.
+    # Lo de los meses anteriores NO se borra: sigue en la hoja y se ve eligiendo ese mes.
+    # ------------------------------------------------------------------
+    clave_periodo = f"{anio_sel}-{mes_sel:02d}"
+
+    def fecha_de_visita(texto_v):
+        coincide_f = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", texto_v)
+        if not coincide_f:
+            return None
+        try:
+            return date(int(coincide_f.group(3)), int(coincide_f.group(2)), int(coincide_f.group(1)))
+        except ValueError:
+            return None
+
+    checklist_hist = {}   # capilla -> {"2026-11": {zona: {"ok":..., "obs":...}}, "2026-12": {...}}
+    for cap_n, crudo in checklist_crudo.items():
+        if not isinstance(crudo, dict):
+            continue
+        if isinstance(crudo.get("meses"), dict):
+            checklist_hist[cap_n] = crudo["meses"]
+        else:
+            # Formato anterior (sin mes): se asigna al mes de la última visita de esa capilla
+            fechas_cap = [fecha_de_visita(t) for _, t in visitas_por_capilla.get(cap_n, [])]
+            fechas_cap = [fv for fv in fechas_cap if fv]
+            if fechas_cap:
+                ultima = max(fechas_cap)
+                checklist_hist[cap_n] = {f"{ultima.year}-{ultima.month:02d}": crudo}
+    checklist_por_capilla = {cap_n: hist.get(clave_periodo, {}) for cap_n, hist in checklist_hist.items()}
 
     fechas_mes = {}
     for cap in todas_las_capillas:
@@ -571,13 +606,15 @@ with tab_capillas:
                 continue
             lineas_msg.append(f"📍 {zona_m}")
             for cap in caps_msg:
+                # Fotos que faltan (con su observación) y observaciones de las zonas que sí tienen foto
                 chk_info = checklist_por_capilla.get(cap, {})
                 faltantes_cap = []
                 observaciones_cap = []
                 for zf in ZONAS_FOTOS:
+                    # Quita el número inicial (ej: "0-FACHADA" -> "FACHADA" -> "Fachada")
                     nombre_limpio = zf.split("-", 1)[1].title() if "-" in zf else zf.title()
                     datos_zf = chk_info.get(zf, {})
-                    obs_zf = " ".join(str(datos_zf.get("obs", "")).split())
+                    obs_zf = " ".join(str(datos_zf.get("obs", "")).split())   # una sola línea, sin espacios de más
                     if not datos_zf.get("ok", False):
                         faltantes_cap.append(f"{nombre_limpio}: {obs_zf}" if obs_zf else nombre_limpio)
                     elif obs_zf:
@@ -589,6 +626,7 @@ with tab_capillas:
                 else:
                     lineas_msg.append(f"- {cap}: Sin visitas")
 
+                # Cada ítem va en su propia línea, uno debajo del otro
                 if faltantes_cap:
                     lineas_msg.append("  FALTAN FOTOS:")
                     for item_falta in faltantes_cap:
@@ -617,7 +655,8 @@ with tab_capillas:
         st.caption("Tocá el ícono de copiar (arriba a la derecha del recuadro) y pegalo en WhatsApp.")
 
     st.divider()
-    st.markdown("### 🗂️ Detalle por capilla")
+    st.markdown(f"### 🗂️ Detalle por capilla — {nombre_mes} {anio_sel}")
+    st.caption("Cada mes empieza en blanco (sin visitas ni tildes). Para ver o corregir un mes anterior, elegilo arriba en «Mes».")
 
     for zona, caps_zona in ZONAS_CAPILLAS.items():
         caps_filtradas = [c for c in caps_zona if not buscar_capilla or buscar_capilla in c.lower()]
@@ -627,7 +666,12 @@ with tab_capillas:
         st.subheader(f"📍 {zona}")
         for c in caps_filtradas:
             estado_actual = estado_por_capilla.get(c, ESTADOS_CAPILLA[0])
-            visitas = visitas_por_capilla.get(c, [])
+            visitas_todas = visitas_por_capilla.get(c, [])
+            visitas = []   # solo las visitas del mes elegido
+            for n_f_v, texto_f in visitas_todas:
+                fv_cap = fecha_de_visita(texto_f)
+                if fv_cap and fv_cap.month == mes_sel and fv_cap.year == anio_sel:
+                    visitas.append((n_f_v, texto_f))
             chk_guardado = checklist_por_capilla.get(c, {})
             cumplidas_cnt = sum(1 for zf in ZONAS_FOTOS if chk_guardado.get(zf, {}).get("ok", False))
 
@@ -665,7 +709,7 @@ with tab_capillas:
                                 else:
                                     st.rerun()
                 else:
-                    st.caption("Sin visitas registradas.")
+                    st.caption(f"Sin visitas registradas en {nombre_mes} {anio_sel}.")
 
                 opciones_estado = ESTADOS_CAPILLA + ([estado_actual] if estado_actual not in ESTADOS_CAPILLA else [])
                 col_est, col_vis = st.columns(2)
@@ -687,12 +731,13 @@ with tab_capillas:
                     prev_ok = chk_guardado.get(zf, {}).get("ok", False)
                     prev_obs = chk_guardado.get(zf, {}).get("obs", "")
                     
+                    # Nombre limpio para mostrar en la interfaz (sin número)
                     nombre_zona_ui = zf.split("-", 1)[1].title() if "-" in zf else zf.title()
                     
-                    es_ok = col_cb.checkbox(nombre_zona_ui, value=prev_ok, key=f"chk_{zona}_{c}_{zf}")
+                    es_ok = col_cb.checkbox(nombre_zona_ui, value=prev_ok, key=f"chk_{clave_periodo}_{zona}_{c}_{zf}")
                     obs_txt = col_obs.text_input(
                         "Motivo / Falta:", value=prev_obs, label_visibility="collapsed",
-                        placeholder="Observación (si falta o no cumple)", key=f"obs_{zona}_{c}_{zf}"
+                        placeholder="Observación (si falta o no cumple)", key=f"obs_{clave_periodo}_{zona}_{c}_{zf}"
                     )
                     nuevo_chk_data[zf] = {"ok": es_ok, "obs": obs_txt.strip()}
                     if not es_ok:
@@ -724,7 +769,9 @@ with tab_capillas:
                             st.error("❌ Escribí la fecha así: DD/MM/AAAA (ejemplo: 02/11/2026).")
                         else:
                             try:
-                                chk_json = json.dumps(nuevo_chk_data, ensure_ascii=False)
+                                hist_nuevo = dict(checklist_hist.get(c, {}))
+                                hist_nuevo[clave_periodo] = nuevo_chk_data
+                                chk_json = json.dumps({"meses": hist_nuevo}, ensure_ascii=False)
                                 rows = ws_resumen.get_all_values()
                                 cambios = []
                                 for i, row in enumerate(rows[1:], start=2):
@@ -737,7 +784,7 @@ with tab_capillas:
                                 if fecha_ok:
                                     fecha_txt = fecha_ok.strftime("%d/%m/%Y")
                                     visita_final = f"{fecha_txt} (por {st.session_state['usuario_actual']})"
-                                    if visita_final in [t for _, t in visitas]:
+                                    if visita_final in [t for _, t in visitas_todas]:
                                         st.session_state["aviso_guardado"] = f"ℹ️ La visita {visita_final} ya estaba registrada en {c}; no se duplicó."
                                     else:
                                         ws_resumen.append_row([c, nuevo_estado, visita_final, chk_json])
@@ -752,7 +799,6 @@ with tab_capillas:
                                 st.error(f"Error detallado al guardar: {e}")
                             else:
                                 st.rerun()
-
 # ==========================================
 # 4. RECORDATORIOS RÁPIDOS (100% NATIVO Y ESTABLE)
 # ==========================================
