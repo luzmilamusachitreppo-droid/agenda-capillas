@@ -915,62 +915,102 @@ with tab_gmail:
         except Exception:
             registros_gmail = []
 
+    ETAPAS_OPCIONES = [
+        "Pendiente de aprobacion",
+        "Aprobado",
+        "Pendiente",
+        "Pendiente respuesta",
+        "Facturado",
+        "No facturado"
+    ]
+    TRABAJO_OPCIONES = ["", "SI", "NO"]
+
+    MESES_NOMBRES_DICT = {
+        "11": "Noviembre",
+        "12": "Diciembre"
+    }
+
     if registros_gmail:
-        df_gmail = pd.DataFrame(registros_gmail)
+        # Separar automáticamente los registros de Noviembre y Diciembre por fecha
+        regs_noviembre = []
+        regs_diciembre = []
         
-        columnas_a_borrar = [c for c in ["id", "estado_financiero"] if c in df_gmail.columns]
-        if columnas_a_borrar:
-            df_gmail = df_gmail.drop(columns=columnas_a_borrar)
-            
-        st.markdown("#### 📋 Registros Actuales")
-        st.dataframe(df_gmail, use_container_width=True, hide_index=True)
+        for row_g in registros_gmail:
+            fecha_str = str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")).strip()
+            coincide_mes = re.search(r"^\d{1,2}/(\d{1,2})/\d{2,4}", fecha_str)
+            if coincide_mes:
+                nro_mes = coincide_mes.group(1).zfill(2)
+                if nro_mes == "11":
+                    regs_noviembre.append(row_g)
+                elif nro_mes == "12":
+                    regs_diciembre.append(row_g)
 
-        # --- EXCEL DESCARGABLE ---
-        buffer_excel_gmail = io.BytesIO()
-        with pd.ExcelWriter(buffer_excel_gmail, engine="xlsxwriter") as writer:
-            df_gmail.to_excel(writer, sheet_name="Gmail_Tracking", index=False)
+        # --- SECCIÓN NOVIEMBRE ---
+        st.markdown("### 📅 Planilla de Noviembre")
+        if regs_noviembre:
+            df_nov = pd.DataFrame(regs_noviembre)
+            cols_del = [c for c in ["id", "estado_financiero"] if c in df_nov.columns]
+            if cols_del:
+                df_nov = df_nov.drop(columns=cols_del)
+            st.dataframe(df_nov, use_container_width=True, hide_index=True)
 
-        st.download_button(
-            label="📊 Descargar Planilla de Gmail en Excel (.xlsx)",
-            data=buffer_excel_gmail.getvalue(),
-            file_name=f"Reporte_Gmail_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            type="primary"
-        )
-        
+            buf_nov = io.BytesIO()
+            with pd.ExcelWriter(buf_nov, engine="xlsxwriter") as writer:
+                df_nov.to_excel(writer, sheet_name="Gmail_Noviembre", index=False)
+
+            st.download_button(
+                label="📊 Descargar Planilla de Noviembre en Excel (.xlsx)",
+                data=buf_nov.getvalue(),
+                file_name=f"Reporte_Gmail_Noviembre_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                type="primary"
+            )
+        else:
+            st.info("No hay registros de correos para el mes de Noviembre.")
+
         st.divider()
 
-        st.markdown("#### ⚙️ Gestionar / Actualizar Registros de Gmail (Separados por Mes)")
-        ETAPAS_OPCIONES = [
-            "Pendiente de aprobacion",
-            "Pendiente",
-            "Pendiente respuesta",
-            "Facturado",
-            "No facturado"
-        ]
-        TRABAJO_OPCIONES = ["", "SI", "NO"]
+        # --- SECCIÓN DICIEMBRE ---
+        st.markdown("### 📅 Planilla de Diciembre")
+        if regs_diciembre:
+            df_dic = pd.DataFrame(regs_diciembre)
+            cols_del_dic = [c for c in ["id", "estado_financiero"] if c in df_dic.columns]
+            if cols_del_dic:
+                df_dic = df_dic.drop(columns=cols_del_dic)
+            st.dataframe(df_dic, use_container_width=True, hide_index=True)
 
-        MESES_NOMBRES_DICT = {
-            "01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio",
-            "07": "Julio", "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"
-        }
+            buf_dic = io.BytesIO()
+            with pd.ExcelWriter(buf_dic, engine="xlsxwriter") as writer:
+                df_dic.to_excel(writer, sheet_name="Gmail_Diciembre", index=False)
 
+            st.download_button(
+                label="📊 Descargar Planilla de Diciembre en Excel (.xlsx)",
+                data=buf_dic.getvalue(),
+                file_name=f"Reporte_Gmail_Diciembre_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                type="primary"
+            )
+        else:
+            st.info("No hay registros de correos para el mes de Diciembre.")
+
+        st.divider()
+
+        st.markdown("#### ⚙️ Gestionar / Actualizar Registros (Organizados por Mes)")
         registros_por_mes = {}
         for idx, row_g in enumerate(registros_gmail):
             fecha_str = str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")).strip()
             mes_key = "Sin Fecha / Otros"
-            
             coincide_mes = re.search(r"^\d{1,2}/(\d{1,2})/\d{2,4}", fecha_str)
             if coincide_mes:
                 nro_mes = coincide_mes.group(1).zfill(2)
                 if nro_mes in MESES_NOMBRES_DICT:
                     mes_key = MESES_NOMBRES_DICT[nro_mes]
-            
             registros_por_mes.setdefault(mes_key, []).append((idx, row_g))
 
         for mes_nombre, lista_regs in sorted(registros_por_mes.items()):
-            with st.expander(f"📅 Mes: {mes_nombre} ({len(lista_regs)} registros)", expanded=False):
+            with st.expander(f"📅 Mes: {mes_nombre} ({len(lista_regs)} registros)", expanded=(mes_nombre == "Diciembre")):
                 for idx, row_g in lista_regs:
                     id_g = str(row_g.get("id", idx))
                     asunto_v = str(row_g.get("asunto", ""))
@@ -984,54 +1024,25 @@ with tab_gmail:
                             e_asunto = st.text_input("Asunto:", value=asunto_v, key=f"asunto_g_{id_g}_{idx}")
                             
                             col_e0, col_e1 = st.columns(2)
-                            e_nro_ot = col_e0.text_input(
-                                "Nro OT:",
-                                value=ot_preview,
-                                key=f"ot_g_{id_g}_{idx}"
-                            )
-                            e_fecha_presup = col_e1.text_input(
-                                "Fecha de Envío de Presupuesto:",
-                                value=str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")),
-                                key=f"fpres_g_{id_g}_{idx}"
-                            )
+                            e_nro_ot = col_e0.text_input("Nro OT:", value=ot_preview, key=f"ot_g_{id_g}_{idx}")
+                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")), key=f"fpres_g_{id_g}_{idx}")
                             
                             col_e2, col_e3 = st.columns(2)
-                            val_trab_actual = str(row_g.get("TRABAJOS REALIZADOS", row_g.get("Trabajo realizado", row_g.get("Trabajo realizado / No", "")))).strip().upper()
+                            val_trab_actual = str(row_g.get("TRABAJOS REALIZADOS", row_g.get("Trabajo realizado", ""))).strip().upper()
                             opciones_trab_edit = TRABAJO_OPCIONES + ([val_trab_actual] if val_trab_actual and val_trab_actual not in TRABAJO_OPCIONES else [])
                             idx_trab = opciones_trab_edit.index(val_trab_actual) if val_trab_actual in opciones_trab_edit else 0
-                            e_trabajo = col_e2.selectbox(
-                                "TRABAJOS REALIZADOS",
-                                options=opciones_trab_edit,
-                                index=idx_trab,
-                                key=f"trab_g_{id_g}_{idx}"
-                            )
-                            e_inversion = col_e3.text_input(
-                                "Inversión:",
-                                value=str(row_g.get("INVERSION", "")),
-                                key=f"inv_g_{id_g}_{idx}"
-                            )
+                            e_trabajo = col_e2.selectbox("TRABAJOS REALIZADOS", options=opciones_trab_edit, index=idx_trab, key=f"trab_g_{id_g}_{idx}")
+                            e_inversion = col_e3.text_input("Inversión:", value=str(row_g.get("INVERSION", "")), key=f"inv_g_{id_g}_{idx}")
                             
                             col_e4, col_e5 = st.columns(2)
-                            e_valor_presup = col_e4.text_input(
-                                "Valor del Presupuesto:",
-                                value=str(row_g.get("VALOR DEL PRESUPUESTO", "")),
-                                key=f"vpres_g_{id_g}_{idx}"
-                            )
+                            e_valor_presup = col_e4.text_input("Valor del Presupuesto:", value=str(row_g.get("VALOR DEL PRESUPUESTO", "")), key=f"vpres_g_{id_g}_{idx}")
+                            
                             val_etapa_actual = str(row_g.get("etapa_proceso", "Pendiente de aprobacion")).strip()
                             opciones_etapa_edit = ETAPAS_OPCIONES + ([val_etapa_actual] if val_etapa_actual and val_etapa_actual not in ETAPAS_OPCIONES else [])
                             idx_etapa = opciones_etapa_edit.index(val_etapa_actual) if val_etapa_actual in opciones_etapa_edit else 0
-                            e_etapa = col_e5.selectbox(
-                                "Etapa Proceso:",
-                                options=opciones_etapa_edit,
-                                index=idx_etapa,
-                                key=f"etapa_g_{id_g}_{idx}"
-                            )
+                            e_etapa = col_e5.selectbox("Etapa Proceso:", options=opciones_etapa_edit, index=idx_etapa, key=f"etapa_g_{id_g}_{idx}")
 
-                            e_observaciones = st.text_area(
-                                "OBSERVACIONES:",
-                                value=str(row_g.get("OBSERVACIONES", row_g.get("observaciones", ""))),
-                                key=f"obs_g_{id_g}_{idx}"
-                            )
+                            e_observaciones = st.text_area("OBSERVACIONES:", value=str(row_g.get("OBSERVACIONES", row_g.get("observaciones", ""))), key=f"obs_g_{id_g}_{idx}")
 
                             col_ge1, col_ge2 = st.columns(2)
                             if col_ge1.form_submit_button("💾 Guardar Cambios", type="primary", use_container_width=True):
@@ -1051,14 +1062,11 @@ with tab_gmail:
                                                 ws_gmail.update_cell(i_r, 8, e_observaciones.strip())
                                                 fila_encontrada = True
                                                 break
-                                        
                                         if fila_encontrada:
-                                            st.success("¡Registro de Gmail actualizado!")
+                                            st.success("¡Registro actualizado!")
                                             st.rerun()
-                                        else:
-                                            st.error("No se pudo ubicar la fila exacta en Google Sheets.")
                                     except Exception as err_upd:
-                                        st.error(f"Error al actualizar: {err_upd}")
+                                        st.error(f"Error: {err_upd}")
                             
                             if col_ge2.form_submit_button("🗑️ Borrar Registro", use_container_width=True):
                                 if ws_gmail:
@@ -1067,10 +1075,10 @@ with tab_gmail:
                                         for i_r, rw in enumerate(rows_all[1:], start=2):
                                             if rw and len(rw) > 0 and rw[0].strip() == asunto_v.strip():
                                                 ws_gmail.delete_rows(i_r)
-                                                st.success("¡Registro borrado!")
+                                                st.success("¡Borrado!")
                                                 st.rerun()
                                     except Exception as err_del:
-                                        st.error(f"Error al borrar: {err_del}")
+                                        st.error(f"Error: {err_del}")
     else:
         st.info("No hay registros en el seguimiento de Gmail.")
 
@@ -1080,10 +1088,9 @@ with tab_gmail:
     st.markdown("#### ➕ Agregar Nuevo Registro de Gmail")
     with st.form("form_add_gmail_completo", clear_on_submit=True):
         nuevo_asunto = st.text_input("Asunto:")
-        
         cg0, cg1 = st.columns(2)
         nuevo_nro_ot = cg0.text_input("Nro OT:")
-        nueva_fecha_presup = cg1.text_input("Fecha de Envío de Presupuesto (ej: 12/11/2026):")
+        nueva_fecha_presup = cg1.text_input("Fecha de Envío de Presupuesto (ej: 02/12/2026):")
         
         cg2, cg3 = st.columns(2)
         nuevo_trabajo = cg2.selectbox("TRABAJOS REALIZADOS", options=["", "SI", "NO"], index=0)
@@ -1091,15 +1098,7 @@ with tab_gmail:
         
         cg4, cg5 = st.columns(2)
         nuevo_valor_presup = cg4.text_input("Valor del Presupuesto:")
-        ETAPAS_NUEVO = [
-            "Pendiente de aprobacion",
-            "Pendiente",
-            "Pendiente respuesta",
-            "Facturado",
-            "No facturado"
-        ]
-        nueva_etapa = cg5.selectbox("Etapa Proceso:", options=ETAPAS_NUEVO, index=0)
-
+        nueva_etapa = cg5.selectbox("Etapa Proceso:", options=ETAPAS_OPCIONES, index=0)
         nuevo_observaciones = st.text_area("OBSERVACIONES:")
 
         if st.form_submit_button("Guardar Nuevo Registro", type="primary", use_container_width=True):
@@ -1116,7 +1115,6 @@ with tab_gmail:
                 ])
                 st.success("¡Guardado con éxito!")
                 st.rerun()
-
 # ==========================================
 # 6. AGUA Y LUZ / SECTORES SEPARADOS E IDENTICOS
 # ==========================================
