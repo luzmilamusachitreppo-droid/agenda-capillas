@@ -931,8 +931,24 @@ with tab_gmail:
     }
 
     if registros_gmail:
-        # --- BOTÓN DE EXCEL GENERAL (TODOS LOS MESES JUNTOS) ---
-        df_general = pd.DataFrame(registros_gmail)
+        # Función para ordenar estrictamente por fecha cronológica (soporta / y -)
+        def ordenar_registros_por_fecha(lista_regs):
+            def extraer_fecha(row):
+                for k, v in row.items():
+                    if "fecha" in str(k).lower():
+                        val_str = str(v).strip().replace("-", "/")
+                        if val_str:
+                            dt = pd.to_datetime(val_str, dayfirst=True, errors='coerce')
+                            if pd.notnull(dt):
+                                return dt
+                return pd.Timestamp.max # Los sin fecha van al final
+            return sorted(lista_regs, key=extraer_fecha)
+
+        # Ordenar todos los registros cronológicamente
+        registros_gmail_ordenados = ordenar_registros_por_fecha(registros_gmail)
+
+        # --- BOTÓN DE EXCEL GENERAL (TODOS LOS MESES JUNTOS - ORDENADOS) ---
+        df_general = pd.DataFrame(registros_gmail_ordenados)
         cols_del_gen = [c for c in ["id", "estado_financiero"] if c in df_general.columns]
         if cols_del_gen:
             df_general = df_general.drop(columns=cols_del_gen)
@@ -954,7 +970,7 @@ with tab_gmail:
 
         registros_por_mes = {}
         
-        for row_g in registros_gmail:
+        for row_g in registros_gmail_ordenados:
             fecha_str = ""
             for k, v in row_g.items():
                 if "fecha" in str(k).lower():
