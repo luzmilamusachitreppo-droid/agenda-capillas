@@ -941,35 +941,27 @@ with tab_gmail:
                             dt = pd.to_datetime(val_str, dayfirst=True, errors='coerce')
                             if pd.notnull(dt):
                                 return dt
-                return pd.Timestamp.max # Los sin fecha van al final
+                return pd.Timestamp.max
             return sorted(lista_regs, key=extraer_fecha)
 
-        # Ordenar todos los registros cronológicamente
         registros_gmail_ordenados = ordenar_registros_por_fecha(registros_gmail)
 
-        # --- BOTÓN DE EXCEL GENERAL (TODOS LOS MESES JUNTOS - ORDENADOS) ---
-        df_general = pd.DataFrame(registros_gmail_ordenados)
-        cols_del_gen = [c for c in ["id", "estado_financiero"] if c in df_general.columns]
-        if cols_del_gen:
-            df_general = df_general.drop(columns=cols_del_gen)
+        # --- SECCIÓN DE DESCARGA GENERAL CON FILTRO DE MESES ---
+        st.markdown("### 📥 Descarga de Planilla General Personalizada")
+        st.caption("Elegí los meses que querés incluir juntos en un mismo Excel:")
 
-        buf_general = io.BytesIO()
-        with pd.ExcelWriter(buf_general, engine="xlsxwriter") as writer:
-            df_general.to_excel(writer, sheet_name="Gmail_General", index=False)
-
-        st.download_button(
-            label="📥 📊 Descargar Planilla GENERAL de Gmail con TODOS los Meses (.xlsx)",
-            data=buf_general.getvalue(),
-            file_name=f"Reporte_Gmail_GENERAL_Todos_Los_Meses_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            type="secondary"
+        meses_disponibles_lista = ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]
+        
+        # Multiselect con Noviembre y Diciembre seleccionados por defecto
+        meses_elegidos_gen = st.multiselect(
+            "Meses para el Excel General:",
+            options=meses_disponibles_lista,
+            default=["Noviembre", "Diciembre"],
+            key="multiselect_meses_gen"
         )
-        
-        st.divider()
 
+        # Agrupar registros por mes primero
         registros_por_mes = {}
-        
         for row_g in registros_gmail_ordenados:
             fecha_str = ""
             for k, v in row_g.items():
@@ -978,7 +970,6 @@ with tab_gmail:
                     break
             
             mes_key = "Sin Fecha / Otros"
-            
             coincide_mes = re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})", fecha_str)
             if coincide_mes:
                 nro_mes = coincide_mes.group(2).zfill(2)
@@ -993,10 +984,42 @@ with tab_gmail:
             
             registros_por_mes.setdefault(mes_key, []).append(row_g)
 
-        # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES ENCONTRADO ---
+        # Filtrar solo los registros de los meses tildados en el multiselect
+        registros_para_general = []
+        for m_sel in meses_elegidos_gen:
+            if m_sel in registros_por_mes:
+                registros_para_general.extend(registros_por_mes[m_sel])
+
+        # Ordenar el consolidado general resultante por fecha
+        registros_para_general = ordenar_registros_por_fecha(registros_para_general)
+
+        if registros_para_general:
+            df_general = pd.DataFrame(registros_para_general)
+            cols_del_gen = [c for c in ["id", "estado_financiero"] if c in df_general.columns]
+            if cols_del_gen:
+                df_general = df_general.drop(columns=cols_del_gen)
+
+            buf_general = io.BytesIO()
+            with pd.ExcelWriter(buf_general, engine="xlsxwriter") as writer:
+                df_general.to_excel(writer, sheet_name="Gmail_Consolidado", index=False)
+
+            st.download_button(
+                label=f"📊 Descargar Excel Consolidado ({len(meses_elegidos_gen)} meses seleccionados)",
+                data=buf_general.getvalue(),
+                file_name=f"Reporte_Gmail_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                type="primary"
+            )
+        else:
+            st.warning("⚠️ No hay registros en los meses seleccionados para generar el Excel.")
+        
+        st.divider()
+
+        # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES INDIVIDUAL ---
         st.markdown("### 📊 Descarga de Planillas por Mes Individual")
         
-        for mes_nom in ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]:
+        for mes_nom in meses_disponibles_lista:
             lista_mes = registros_por_mes.get(mes_nom, [])
             if not lista_mes and mes_nom not in ["Noviembre", "Diciembre"]:
                 continue
@@ -1021,7 +1044,7 @@ with tab_gmail:
                         file_name=f"Reporte_Gmail_{mes_nom.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         use_container_width=True,
-                        type="primary"
+                        type="secondary"
                     )
                 else:
                     st.info(f"No hay registros para {mes_nom}.")
