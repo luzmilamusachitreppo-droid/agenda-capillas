@@ -931,6 +931,27 @@ with tab_gmail:
     }
 
     if registros_gmail:
+        # --- BOTÓN DE EXCEL GENERAL (TODOS LOS MESES JUNTOS) ---
+        df_general = pd.DataFrame(registros_gmail)
+        cols_del_gen = [c for c in ["id", "estado_financiero"] if c in df_general.columns]
+        if cols_del_gen:
+            df_general = df_general.drop(columns=cols_del_gen)
+
+        buf_general = io.BytesIO()
+        with pd.ExcelWriter(buf_general, engine="xlsxwriter") as writer:
+            df_general.to_excel(writer, sheet_name="Gmail_General", index=False)
+
+        st.download_button(
+            label="📥 📊 Descargar Planilla GENERAL de Gmail con TODOS los Meses (.xlsx)",
+            data=buf_general.getvalue(),
+            file_name=f"Reporte_Gmail_GENERAL_Todos_Los_Meses_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            type="secondary"
+        )
+        
+        st.divider()
+
         registros_por_mes = {}
         
         for row_g in registros_gmail:
@@ -942,7 +963,6 @@ with tab_gmail:
             
             mes_key = "Sin Fecha / Otros"
             
-            # Detecta fechas separadas por barra (/) o guión (-)
             coincide_mes = re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})", fecha_str)
             if coincide_mes:
                 nro_mes = coincide_mes.group(2).zfill(2)
@@ -958,7 +978,7 @@ with tab_gmail:
             registros_por_mes.setdefault(mes_key, []).append(row_g)
 
         # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES ENCONTRADO ---
-        st.markdown("### 📊 Descarga de Planillas por Mes")
+        st.markdown("### 📊 Descarga de Planillas por Mes Individual")
         
         for mes_nom in ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]:
             lista_mes = registros_por_mes.get(mes_nom, [])
