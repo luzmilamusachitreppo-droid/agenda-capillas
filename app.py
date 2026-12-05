@@ -926,97 +926,120 @@ with tab_gmail:
     TRABAJO_OPCIONES = ["", "SI", "NO"]
 
     MESES_NOMBRES_DICT = {
-        "11": "Noviembre",
-        "12": "Diciembre"
+        "01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio",
+        "07": "Julio", "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"
     }
 
     if registros_gmail:
-        # Separar automáticamente los registros de Noviembre y Diciembre por fecha
-        regs_noviembre = []
-        regs_diciembre = []
+        # Diccionario para agrupar registros por mes de forma inteligente
+        registros_por_mes = {}
         
         for row_g in registros_gmail:
-            fecha_str = str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")).strip()
-            coincide_mes = re.search(r"^\d{1,2}/(\d{1,2})/\d{2,4}", fecha_str)
-            if coincide_mes:
-                nro_mes = coincide_mes.group(1).zfill(2)
-                if nro_mes == "11":
-                    regs_noviembre.append(row_g)
-                elif nro_mes == "12":
-                    regs_diciembre.append(row_g)
-
-        # --- SECCIÓN NOVIEMBRE ---
-        st.markdown("### 📅 Planilla de Noviembre")
-        if regs_noviembre:
-            df_nov = pd.DataFrame(regs_noviembre)
-            cols_del = [c for c in ["id", "estado_financiero"] if c in df_nov.columns]
-            if cols_del:
-                df_nov = df_nov.drop(columns=cols_del)
-            st.dataframe(df_nov, use_container_width=True, hide_index=True)
-
-            buf_nov = io.BytesIO()
-            with pd.ExcelWriter(buf_nov, engine="xlsxwriter") as writer:
-                df_nov.to_excel(writer, sheet_name="Gmail_Noviembre", index=False)
-
-            st.download_button(
-                label="📊 Descargar Planilla de Noviembre en Excel (.xlsx)",
-                data=buf_nov.getvalue(),
-                file_name=f"Reporte_Gmail_Noviembre_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                type="primary"
-            )
-        else:
-            st.info("No hay registros de correos para el mes de Noviembre.")
-
-        st.divider()
-
-        # --- SECCIÓN DICIEMBRE ---
-        st.markdown("### 📅 Planilla de Diciembre")
-        if regs_diciembre:
-            df_dic = pd.DataFrame(regs_diciembre)
-            cols_del_dic = [c for c in ["id", "estado_financiero"] if c in df_dic.columns]
-            if cols_del_dic:
-                df_dic = df_dic.drop(columns=cols_del_dic)
-            st.dataframe(df_dic, use_container_width=True, hide_index=True)
-
-            buf_dic = io.BytesIO()
-            with pd.ExcelWriter(buf_dic, engine="xlsxwriter") as writer:
-                df_dic.to_excel(writer, sheet_name="Gmail_Diciembre", index=False)
-
-            st.download_button(
-                label="📊 Descargar Planilla de Diciembre en Excel (.xlsx)",
-                data=buf_dic.getvalue(),
-                file_name=f"Reporte_Gmail_Diciembre_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                type="primary"
-            )
-        else:
-            st.info("No hay registros de correos para el mes de Diciembre.")
-
-        st.divider()
-
-        st.markdown("#### ⚙️ Gestionar / Actualizar Registros (Organizados por Mes)")
-        registros_por_mes = {}
-        for idx, row_g in enumerate(registros_gmail):
-            fecha_str = str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")).strip()
+            # Buscar la clave de fecha sin importar mayúsculas o minúsculas exactas
+            fecha_str = ""
+            for k, v in row_g.items():
+                if "fecha" in str(k).lower():
+                    fecha_str = str(v).strip()
+                    break
+            
             mes_key = "Sin Fecha / Otros"
-            coincide_mes = re.search(r"^\d{1,2}/(\d{1,2})/\d{2,4}", fecha_str)
+            
+            # Buscar patrón numérico de fecha (ej: DD/MM/AAAA o MM/AAAA)
+            coincide_mes = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", fecha_str)
             if coincide_mes:
-                nro_mes = coincide_mes.group(1).zfill(2)
+                nro_mes = coincide_mes.group(2).zfill(2)
                 if nro_mes in MESES_NOMBRES_DICT:
                     mes_key = MESES_NOMBRES_DICT[nro_mes]
-            registros_por_mes.setdefault(mes_key, []).append((idx, row_g))
+            else:
+                # Buscar por nombre de mes si estuviera escrito en texto
+                fecha_lower = fecha_str.lower()
+                for num_m, nom_m in MESES_NOMBRES_DICT.items():
+                    if nom_m.lower() in fecha_lower:
+                        mes_key = nom_m
+                        break
+            
+            registros_por_mes.setdefault(mes_key, []).append(row_g)
+
+        # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES ENCONTRADO ---
+        st.markdown("### 📊 Descarga de Planillas por Mes")
+        
+        for mes_nom in list(MESES_NOMBRES_DICT.values()) + ["Sin Fecha / Otros"]:
+            lista_mes = registros_por_mes.get(mes_nom, [])
+            if not lista_mes and mes_nom not in ["Noviembre", "Diciembre"]:
+                continue
+                
+            with st.expander(f"📁 Planilla de {mes_nom} ({len(lista_mes)} registros)", expanded=(mes_nom in ["Noviembre", "Diciembre"])):
+                if lista_mes:
+                    df_m = pd.DataFrame(lista_mes)
+                    cols_del = [c for c in ["id", "estado_financiero"] if c in df_m.columns]
+                    if cols_del:
+                        df_m = df_m.drop(columns=cols_del)
+                    st.dataframe(df_m, use_container_width=True, hide_index=True)
+
+                    buf_m = io.BytesIO()
+                    with pd.ExcelWriter(buf_m, engine="xlsxwriter") as writer:
+                        df_m.to_excel(writer, sheet_name=f"Gmail_{mes_nom}", index=False)
+
+                    st.download_button(
+                        label=f"📊 Descargar Planilla de {mes_nom} en Excel (.xlsx)",
+                        data=buf_m.getvalue(),
+                        file_name=f"Reporte_Gmail_{mes_nom}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True,
+                        type="primary"
+                    )
+                else:
+                    st.info(f"No hay registros para {mes_nom}.")
+
+        st.divider()
+
+        # --- GESTIÓN Y EDICIÓN ---
+        st.markdown("#### ⚙️ Gestionar / Actualizar Registros (Organizados por Mes)")
+        
+        # Mapeo plano con índices para los formularios de edición
+        registros_con_idx = []
+        for idx, row_g in enumerate(registros_gmail):
+            fecha_str = ""
+            for k, v in row_g.items():
+                if "fecha" in str(k).lower():
+                    fecha_str = str(v).strip()
+                    break
+            mes_key = "Sin Fecha / Otros"
+            coincide_mes = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", fecha_str)
+            if coincide_mes:
+                nro_mes = coincide_mes.group(2).zfill(2)
+                if nro_mes in MESES_NOMBRES_DICT:
+                    mes_key = MESES_NOMBRES_DICT[nro_mes]
+            registros_por_mes.setdefault(mes_key, []).append((idx, row_g)) # Nota: esto es para mantener compatibilidad con los expanders de abajo
 
         for mes_nombre, lista_regs in sorted(registros_por_mes.items()):
-            with st.expander(f"📅 Mes: {mes_nombre} ({len(lista_regs)} registros)", expanded=(mes_nombre == "Diciembre")):
-                for idx, row_g in lista_regs:
+            # Filtrar para manejar formato de tuplas (idx, row) o diccionarios puros
+            items_limpios = []
+            for item in lista_regs:
+                if isinstance(item, tuple):
+                    items_limpios.append(item)
+                else:
+                    # si viene del agrupamiento superior, buscamos su índice real
+                    real_idx = registros_gmail.index(item)
+                    items_limpios.append((real_idx, item))
+
+            if not items_limpios:
+                continue
+
+            with st.expander(f"📅 Gestión Mes: {mes_nombre} ({len(items_limpios)} registros)", expanded=(mes_nombre == "Diciembre")):
+                for idx, row_g in items_limpios:
                     id_g = str(row_g.get("id", idx))
                     asunto_v = str(row_g.get("asunto", ""))
                     etapa_preview = str(row_g.get("etapa_proceso", "Sin etapa"))
                     ot_preview = str(row_g.get("nro_ot", ""))
                     
+                    # Identificar la clave exacta de la fecha en este registro
+                    clave_fecha_real = "FECHA DE ENVIO DE PRESUPUESTO"
+                    for k in row_g.keys():
+                        if "fecha" in str(k).lower():
+                            clave_fecha_real = k
+                            break
+
                     titulo_exp = f"✉️ {asunto_v or 'Sin Asunto'} | OT: {ot_preview or 'S/N'} ({etapa_preview})"
                     
                     with st.expander(titulo_exp, expanded=False):
@@ -1025,7 +1048,7 @@ with tab_gmail:
                             
                             col_e0, col_e1 = st.columns(2)
                             e_nro_ot = col_e0.text_input("Nro OT:", value=ot_preview, key=f"ot_g_{id_g}_{idx}")
-                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get("FECHA DE ENVIO DE PRESUPUESTO", "")), key=f"fpres_g_{id_g}_{idx}")
+                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get(clave_fecha_real, "")), key=f"fpres_g_{id_g}_{idx}")
                             
                             col_e2, col_e3 = st.columns(2)
                             val_trab_actual = str(row_g.get("TRABAJOS REALIZADOS", row_g.get("Trabajo realizado", ""))).strip().upper()
