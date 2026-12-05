@@ -942,7 +942,8 @@ with tab_gmail:
             
             mes_key = "Sin Fecha / Otros"
             
-            coincide_mes = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", fecha_str)
+            # Detecta fechas separadas por barra (/) o guión (-)
+            coincide_mes = re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})", fecha_str)
             if coincide_mes:
                 nro_mes = coincide_mes.group(2).zfill(2)
                 if nro_mes in MESES_NOMBRES_DICT:
@@ -959,7 +960,7 @@ with tab_gmail:
         # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES ENCONTRADO ---
         st.markdown("### 📊 Descarga de Planillas por Mes")
         
-        for mes_nom in list(MESES_NOMBRES_DICT.values()) + ["Sin Fecha / Otros"]:
+        for mes_nom in ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]:
             lista_mes = registros_por_mes.get(mes_nom, [])
             if not lista_mes and mes_nom not in ["Noviembre", "Diciembre"]:
                 continue
@@ -972,7 +973,6 @@ with tab_gmail:
                         df_m = df_m.drop(columns=cols_del)
                     st.dataframe(df_m, use_container_width=True, hide_index=True)
 
-                    # Nombre de hoja seguro para Excel (sin caracteres prohibidos como /)
                     sheet_name_seguro = f"Gmail_{mes_nom}".replace("/", "-").replace(" ", "_")[:31]
 
                     buf_m = io.BytesIO()
