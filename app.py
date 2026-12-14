@@ -931,7 +931,6 @@ with tab_gmail:
     }
 
     if registros_gmail:
-        # Función para ordenar estrictamente por fecha cronológica (soporta / y -)
         def ordenar_registros_por_fecha(lista_regs):
             def extraer_fecha(row):
                 for k, v in row.items():
@@ -952,7 +951,6 @@ with tab_gmail:
 
         meses_disponibles_lista = ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]
         
-        # Multiselect con Noviembre y Diciembre seleccionados por defecto
         meses_elegidos_gen = st.multiselect(
             "Meses para el Excel General:",
             options=meses_disponibles_lista,
@@ -960,7 +958,6 @@ with tab_gmail:
             key="multiselect_meses_gen"
         )
 
-        # Agrupar registros por mes primero
         registros_por_mes = {}
         for row_g in registros_gmail_ordenados:
             fecha_str = ""
@@ -984,13 +981,11 @@ with tab_gmail:
             
             registros_por_mes.setdefault(mes_key, []).append(row_g)
 
-        # Filtrar solo los registros de los meses tildados en el multiselect
         registros_para_general = []
         for m_sel in meses_elegidos_gen:
             if m_sel in registros_por_mes:
                 registros_para_general.extend(registros_por_mes[m_sel])
 
-        # Ordenar el consolidado general resultante por fecha
         registros_para_general = ordenar_registros_por_fecha(registros_para_general)
 
         if registros_para_general:
@@ -1009,7 +1004,8 @@ with tab_gmail:
                 file_name=f"Reporte_Gmail_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
-                type="primary"
+                type="primary",
+                key="btn_dl_gmail_consolidado"
             )
         else:
             st.warning("⚠️ No hay registros en los meses seleccionados para generar el Excel.")
@@ -1044,14 +1040,15 @@ with tab_gmail:
                         file_name=f"Reporte_Gmail_{mes_nom.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         use_container_width=True,
-                        type="secondary"
+                        type="secondary",
+                        key=f"dl_gmail_ind_{mes_nom}"
                     )
                 else:
                     st.info(f"No hay registros para {mes_nom}.")
 
         st.divider()
 
-        # --- GESTIÓN Y EDICIÓN ---
+        # --- GESTIÓN Y EDICIÓN (CON CLAVES 100% ÚNICAS) ---
         st.markdown("#### ⚙️ Gestionar / Actualizar Registros (Organizados por Mes)")
         
         for mes_nombre, lista_regs in sorted(registros_por_mes.items()):
@@ -1059,9 +1056,11 @@ with tab_gmail:
                 continue
 
             with st.expander(f"📅 Gestión Mes: {mes_nombre} ({len(lista_regs)} registros)", expanded=(mes_nombre == "Diciembre")):
-                for row_g in lista_regs:
+                for idx_local, row_g in enumerate(lista_regs):
                     real_idx = registros_gmail.index(row_g)
                     id_g = str(row_g.get("id", real_idx))
+                    clave_unica = f"{mes_nombre}_{idx_local}_{id_g}_{real_idx}"
+                    
                     asunto_v = str(row_g.get("asunto", ""))
                     etapa_preview = str(row_g.get("etapa_proceso", "Sin etapa"))
                     ot_preview = str(row_g.get("nro_ot", ""))
@@ -1075,29 +1074,29 @@ with tab_gmail:
                     titulo_exp = f"✉️ {asunto_v or 'Sin Asunto'} | OT: {ot_preview or 'S/N'} ({etapa_preview})"
                     
                     with st.expander(titulo_exp, expanded=False):
-                        with st.form(key=f"form_edit_gmail_{id_g}_{real_idx}"):
-                            e_asunto = st.text_input("Asunto:", value=asunto_v, key=f"asunto_g_{id_g}_{real_idx}")
+                        with st.form(key=f"form_edit_gmail_{clave_unica}"):
+                            e_asunto = st.text_input("Asunto:", value=asunto_v, key=f"asunto_g_{clave_unica}")
                             
                             col_e0, col_e1 = st.columns(2)
-                            e_nro_ot = col_e0.text_input("Nro OT:", value=ot_preview, key=f"ot_g_{id_g}_{real_idx}")
-                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get(clave_fecha_real, "")), key=f"fpres_g_{id_g}_{real_idx}")
+                            e_nro_ot = col_e0.text_input("Nro OT:", value=ot_preview, key=f"ot_g_{clave_unica}")
+                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get(clave_fecha_real, "")), key=f"fpres_g_{clave_unica}")
                             
                             col_e2, col_e3 = st.columns(2)
                             val_trab_actual = str(row_g.get("TRABAJOS REALIZADOS", row_g.get("Trabajo realizado", ""))).strip().upper()
                             opciones_trab_edit = TRABAJO_OPCIONES + ([val_trab_actual] if val_trab_actual and val_trab_actual not in TRABAJO_OPCIONES else [])
                             idx_trab = opciones_trab_edit.index(val_trab_actual) if val_trab_actual in opciones_trab_edit else 0
-                            e_trabajo = col_e2.selectbox("TRABAJOS REALIZADOS", options=opciones_trab_edit, index=idx_trab, key=f"trab_g_{id_g}_{real_idx}")
-                            e_inversion = col_e3.text_input("Inversión:", value=str(row_g.get("INVERSION", "")), key=f"inv_g_{id_g}_{real_idx}")
+                            e_trabajo = col_e2.selectbox("TRABAJOS REALIZADOS", options=opciones_trab_edit, index=idx_trab, key=f"trab_g_{clave_unica}")
+                            e_inversion = col_e3.text_input("Inversión:", value=str(row_g.get("INVERSION", "")), key=f"inv_g_{clave_unica}")
                             
                             col_e4, col_e5 = st.columns(2)
-                            e_valor_presup = col_e4.text_input("Valor del Presupuesto:", value=str(row_g.get("VALOR DEL PRESUPUESTO", "")), key=f"vpres_g_{id_g}_{real_idx}")
+                            e_valor_presup = col_e4.text_input("Valor del Presupuesto:", value=str(row_g.get("VALOR DEL PRESUPUESTO", "")), key=f"vpres_g_{clave_unica}")
                             
                             val_etapa_actual = str(row_g.get("etapa_proceso", "Pendiente de aprobacion")).strip()
                             opciones_etapa_edit = ETAPAS_OPCIONES + ([val_etapa_actual] if val_etapa_actual and val_etapa_actual not in ETAPAS_OPCIONES else [])
                             idx_etapa = opciones_etapa_edit.index(val_etapa_actual) if val_etapa_actual in opciones_etapa_edit else 0
-                            e_etapa = col_e5.selectbox("Etapa Proceso:", options=opciones_etapa_edit, index=idx_etapa, key=f"etapa_g_{id_g}_{real_idx}")
+                            e_etapa = col_e5.selectbox("Etapa Proceso:", options=opciones_etapa_edit, index=idx_etapa, key=f"etapa_g_{clave_unica}")
 
-                            e_observaciones = st.text_area("OBSERVACIONES:", value=str(row_g.get("OBSERVACIONES", row_g.get("observaciones", ""))), key=f"obs_g_{id_g}_{real_idx}")
+                            e_observaciones = st.text_area("OBSERVACIONES:", value=str(row_g.get("OBSERVACIONES", row_g.get("observaciones", ""))), key=f"obs_g_{clave_unica}")
 
                             col_ge1, col_ge2 = st.columns(2)
                             if col_ge1.form_submit_button("💾 Guardar Cambios", type="primary", use_container_width=True):
