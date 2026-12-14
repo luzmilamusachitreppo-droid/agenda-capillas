@@ -1176,14 +1176,14 @@ with tab_gmail:
 with tab_agua_luz:
     st.header("⚡💧 Control de Servicios Separados — Capillas")
     
-    CAPILLAS_LUZ = [
+    CAPILLAS_LUZ_BASE = [
         "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur", 
         "Capilla Itati", "Capilla Empedrado", "Capilla Alberdi", "Capilla Barrio 1", 
         "Capilla Barrio 2", "Capilla Barrio 3", "Capilla Barrio 4", "Capilla Guiraldes", 
         "Capilla La Leonesa", "Capilla General San Martin"
     ]
 
-    CAPILLAS_AGUA = [
+    CAPILLAS_AGUA_BASE = [
         "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur", 
         "Capilla Itati", "Capilla Empedrado", "Capilla Bella Vista", "Capilla Goya", 
         "Capilla Esquina", "Capilla Alberdi", "Capilla Barrio 1", "Capilla Barrio 2", 
@@ -1203,14 +1203,17 @@ with tab_agua_luz:
     except Exception:
         ws_agua = None
 
-    # Lectura segura por filas (tolerante a encabezados vacíos o modificados)
+    # Lectura segura por filas + detección automática de nuevas capillas cargadas en Sheets
     datos_luz_dict = {}
+    capillas_luz_sheets = []
     if ws_luz:
         try:
             filas_raw_luz = ws_luz.get_all_values()
             for rw in filas_raw_luz[1:]:
                 if rw and len(rw) > 0 and rw[0].strip():
                     cap_val = rw[0].strip()
+                    if cap_val not in capillas_luz_sheets:
+                        capillas_luz_sheets.append(cap_val)
                     datos_luz_dict[cap_val] = {
                         "usuario": rw[1].strip() if len(rw) > 1 else "",
                         "direccion": rw[2].strip() if len(rw) > 2 else "",
@@ -1222,13 +1225,18 @@ with tab_agua_luz:
         except Exception as e_luz:
             st.warning(f"No se pudieron leer datos de Luz: {e_luz}")
 
+    CAPILLAS_LUZ = list(dict.fromkeys(CAPILLAS_LUZ_BASE + capillas_luz_sheets))
+
     datos_agua_dict = {}
+    capillas_agua_sheets = []
     if ws_agua:
         try:
             filas_raw_agua = ws_agua.get_all_values()
             for rw in filas_raw_agua[1:]:
                 if rw and len(rw) > 0 and rw[0].strip():
                     cap_val = rw[0].strip()
+                    if cap_val not in capillas_agua_sheets:
+                        capillas_agua_sheets.append(cap_val)
                     datos_agua_dict[cap_val] = {
                         "usuario": rw[1].strip() if len(rw) > 1 else "",
                         "direccion": rw[2].strip() if len(rw) > 2 else "",
@@ -1240,6 +1248,8 @@ with tab_agua_luz:
                     }
         except Exception as e_agua:
             st.warning(f"No se pudieron leer datos de Agua: {e_agua}")
+
+    CAPILLAS_AGUA = list(dict.fromkeys(CAPILLAS_AGUA_BASE + capillas_agua_sheets))
 
     # ==========================================
     # SECCIÓN 1: ⚡ SECTOR LUZ
@@ -1274,11 +1284,18 @@ with tab_agua_luz:
         use_container_width=True
     )
 
-    with st.expander("⚙️ Gestionar / Actualizar Medidores y Datos de Luz"):
+    with st.expander("⚙️ Gestionar / Actualizar o Agregar Capilla (Luz)"):
+        opciones_luz_sel = CAPILLAS_LUZ + ["➕ Agregar nueva capilla..."]
+        cap_luz_sel = st.selectbox("Seleccionar Capilla (Luz):", options=opciones_luz_sel, key="ges_luz_cap")
+        
+        if cap_luz_sel == "➕ Agregar nueva capilla...":
+            cap_luz_final = st.text_input("Nombre de la nueva Capilla (Luz):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_luz").strip()
+            reg_actual_luz = {}
+        else:
+            cap_luz_final = cap_luz_sel
+            reg_actual_luz = datos_luz_dict.get(cap_luz_final, {})
+
         with st.form("form_gestion_luz"):
-            cap_luz_sel = st.selectbox("Seleccionar Capilla (Luz):", options=CAPILLAS_LUZ, key="ges_luz_cap")
-            reg_actual_luz = datos_luz_dict.get(cap_luz_sel, {})
-            
             col_lu1, col_lu2 = st.columns(2)
             usr_luz = col_lu1.text_input("Usuario / Titular (Luz):", value=str(reg_actual_luz.get("usuario", "")))
             dir_luz = col_lu2.text_input("Dirección (Luz):", value=str(reg_actual_luz.get("direccion", "")))
@@ -1295,12 +1312,14 @@ with tab_agua_luz:
             obs_luz = st.text_area("Observaciones Luz:", value=str(reg_actual_luz.get("observaciones", "")))
 
             if st.form_submit_button("💾 Guardar Datos de Luz", type="primary", use_container_width=True):
-                if ws_luz:
+                if not cap_luz_final:
+                    st.warning("⚠️ Por favor escribí el nombre de la nueva capilla antes de guardar.")
+                elif ws_luz:
                     rows_l = ws_luz.get_all_values()
                     encontrado = False
                     for i_r, rw in enumerate(rows_l[1:], start=2):
-                        if rw and rw[0].strip() == cap_luz_sel:
-                            ws_luz.update_cell(i_r, 1, cap_luz_sel)
+                        if rw and rw[0].strip() == cap_luz_final:
+                            ws_luz.update_cell(i_r, 1, cap_luz_final)
                             ws_luz.update_cell(i_r, 2, usr_luz.strip())
                             ws_luz.update_cell(i_r, 3, dir_luz.strip())
                             ws_luz.update_cell(i_r, 4, med_luz.strip())
@@ -1310,8 +1329,8 @@ with tab_agua_luz:
                             encontrado = True
                             break
                     if not encontrado:
-                        ws_luz.append_row([cap_luz_sel, usr_luz.strip(), dir_luz.strip(), med_luz.strip(), pag_luz.strip(), mail_luz, obs_luz.strip()])
-                    st.success(f"¡Datos de Luz para {cap_luz_sel} guardados!")
+                        ws_luz.append_row([cap_luz_final, usr_luz.strip(), dir_luz.strip(), med_luz.strip(), pag_luz.strip(), mail_luz, obs_luz.strip()])
+                    st.success(f"¡Datos de Luz para {cap_luz_final} guardados!")
                     st.rerun()
                 else:
                     st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_luz' con columnas: capilla | usuario | direccion | nro_medidor | pagado | mail_enviado | observaciones")
@@ -1352,11 +1371,18 @@ with tab_agua_luz:
         use_container_width=True
     )
 
-    with st.expander("⚙️ Gestionar / Actualizar Medidores y Datos de Agua"):
+    with st.expander("⚙️ Gestionar / Actualizar o Agregar Capilla (Agua)"):
+        opciones_agua_sel = CAPILLAS_AGUA + ["➕ Agregar nueva capilla..."]
+        cap_agua_sel = st.selectbox("Seleccionar Capilla (Agua):", options=opciones_agua_sel, key="ges_agua_cap")
+        
+        if cap_agua_sel == "➕ Agregar nueva capilla...":
+            cap_agua_final = st.text_input("Nombre de la nueva Capilla (Agua):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_agua").strip()
+            reg_actual_agua = {}
+        else:
+            cap_agua_final = cap_agua_sel
+            reg_actual_agua = datos_agua_dict.get(cap_agua_final, {})
+
         with st.form("form_gestion_agua"):
-            cap_agua_sel = st.selectbox("Seleccionar Capilla (Agua):", options=CAPILLAS_AGUA, key="ges_agua_cap")
-            reg_actual_agua = datos_agua_dict.get(cap_agua_sel, {})
-            
             col_au1, col_au2 = st.columns(2)
             usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario", "")))
             dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion", "")))
@@ -1375,12 +1401,14 @@ with tab_agua_luz:
             obs_agua = st.text_area("Observaciones Agua:", value=str(reg_actual_agua.get("observaciones", "")))
 
             if st.form_submit_button("💾 Guardar Datos de Agua", type="primary", use_container_width=True):
-                if ws_agua:
+                if not cap_agua_final:
+                    st.warning("⚠️ Por favor escribí el nombre de la nueva capilla antes de guardar.")
+                elif ws_agua:
                     rows_a = ws_agua.get_all_values()
                     encontrado_a = False
                     for i_r, rw in enumerate(rows_a[1:], start=2):
-                        if rw and rw[0].strip() == cap_agua_sel:
-                            ws_agua.update_cell(i_r, 1, cap_agua_sel)
+                        if rw and rw[0].strip() == cap_agua_final:
+                            ws_agua.update_cell(i_r, 1, cap_agua_final)
                             ws_agua.update_cell(i_r, 2, usr_agua.strip())
                             ws_agua.update_cell(i_r, 3, dir_agua.strip())
                             ws_agua.update_cell(i_r, 4, sum_agua.strip())
@@ -1391,8 +1419,8 @@ with tab_agua_luz:
                             encontrado_a = True
                             break
                     if not encontrado_a:
-                        ws_agua.append_row([cap_agua_sel, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
-                    st.success(f"¡Datos de Agua para {cap_agua_sel} guardados!")
+                        ws_agua.append_row([cap_agua_final, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
+                    st.success(f"¡Datos de Agua para {cap_agua_final} guardados!")
                     st.rerun()
                 else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_medidor | nro_suministro | pagado | mail_enviado | observaciones")
+                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones")
