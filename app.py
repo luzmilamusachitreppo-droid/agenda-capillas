@@ -902,273 +902,7 @@ with tab_recordatorios:
                             ws_recordatorios.delete_rows(cell.row)
                         st.rerun()
 
-# ==========================================
-# 5. GMAIL
-# ==========================================
-with tab_gmail:
-    st.header("✉️ Seguimiento de Correos y Gestiones (Gmail)")
-    
-    registros_gmail = []
-    if ws_gmail:
-        try:
-            registros_gmail = ws_gmail.get_all_records()
-        except Exception:
-            registros_gmail = []
 
-    ETAPAS_OPCIONES = [
-        "Pendiente de aprobacion",
-        "Aprobado",
-        "Pendiente",
-        "Pendiente respuesta",
-        "Facturado",
-        "No facturado"
-    ]
-    TRABAJO_OPCIONES = ["", "SI", "NO"]
-
-    MESES_NOMBRES_DICT = {
-        "01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio",
-        "07": "Julio", "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"
-    }
-
-    if registros_gmail:
-        def ordenar_registros_por_fecha(lista_regs):
-            def extraer_fecha(row):
-                for k, v in row.items():
-                    if "fecha" in str(k).lower():
-                        val_str = str(v).strip().replace("-", "/")
-                        if val_str:
-                            dt = pd.to_datetime(val_str, dayfirst=True, errors='coerce')
-                            if pd.notnull(dt):
-                                return dt
-                return pd.Timestamp.max
-            return sorted(lista_regs, key=extraer_fecha)
-
-        registros_gmail_ordenados = ordenar_registros_por_fecha(registros_gmail)
-
-        # --- SECCIÓN DE DESCARGA GENERAL CON FILTRO DE MESES ---
-        st.markdown("### 📥 Descarga de Planilla General Personalizada")
-        st.caption("Elegí los meses que querés incluir juntos en un mismo Excel:")
-
-        meses_disponibles_lista = ["Noviembre", "Diciembre", "Octubre", "Septiembre", "Agosto", "Julio", "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero", "Sin Fecha / Otros"]
-        
-        meses_elegidos_gen = st.multiselect(
-            "Meses para el Excel General:",
-            options=meses_disponibles_lista,
-            default=["Noviembre", "Diciembre"],
-            key="multiselect_meses_gen"
-        )
-
-        registros_por_mes = {}
-        for row_g in registros_gmail_ordenados:
-            fecha_str = ""
-            for k, v in row_g.items():
-                if "fecha" in str(k).lower():
-                    fecha_str = str(v).strip()
-                    break
-            
-            mes_key = "Sin Fecha / Otros"
-            coincide_mes = re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})", fecha_str)
-            if coincide_mes:
-                nro_mes = coincide_mes.group(2).zfill(2)
-                if nro_mes in MESES_NOMBRES_DICT:
-                    mes_key = MESES_NOMBRES_DICT[nro_mes]
-            else:
-                fecha_lower = fecha_str.lower()
-                for num_m, nom_m in MESES_NOMBRES_DICT.items():
-                    if nom_m.lower() in fecha_lower:
-                        mes_key = nom_m
-                        break
-            
-            registros_por_mes.setdefault(mes_key, []).append(row_g)
-
-        registros_para_general = []
-        for m_sel in meses_elegidos_gen:
-            if m_sel in registros_por_mes:
-                registros_para_general.extend(registros_por_mes[m_sel])
-
-        registros_para_general = ordenar_registros_por_fecha(registros_para_general)
-
-        if registros_para_general:
-            df_general = pd.DataFrame(registros_para_general)
-            cols_del_gen = [c for c in ["id", "estado_financiero"] if c in df_general.columns]
-            if cols_del_gen:
-                df_general = df_general.drop(columns=cols_del_gen)
-
-            buf_general = io.BytesIO()
-            with pd.ExcelWriter(buf_general, engine="xlsxwriter") as writer:
-                df_general.to_excel(writer, sheet_name="Gmail_Consolidado", index=False)
-
-            st.download_button(
-                label=f"📊 Descargar Excel Consolidado ({len(meses_elegidos_gen)} meses seleccionados)",
-                data=buf_general.getvalue(),
-                file_name=f"Reporte_Gmail_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                type="primary",
-                key="btn_dl_gmail_consolidado"
-            )
-        else:
-            st.warning("⚠️ No hay registros en los meses seleccionados para generar el Excel.")
-        
-        st.divider()
-
-        # --- SECCIONES Y BOTONES DE DESCARGA POR CADA MES INDIVIDUAL ---
-        st.markdown("### 📊 Descarga de Planillas por Mes Individual")
-        
-        for mes_nom in meses_disponibles_lista:
-            lista_mes = registros_por_mes.get(mes_nom, [])
-            if not lista_mes and mes_nom not in ["Noviembre", "Diciembre"]:
-                continue
-                
-            with st.expander(f"📁 Planilla de {mes_nom} ({len(lista_mes)} registros)", expanded=(mes_nom in ["Noviembre", "Diciembre"])):
-                if lista_mes:
-                    df_m = pd.DataFrame(lista_mes)
-                    cols_del = [c for c in ["id", "estado_financiero"] if c in df_m.columns]
-                    if cols_del:
-                        df_m = df_m.drop(columns=cols_del)
-                    st.dataframe(df_m, use_container_width=True, hide_index=True)
-
-                    sheet_name_seguro = f"Gmail_{mes_nom}".replace("/", "-").replace(" ", "_")[:31]
-
-                    buf_m = io.BytesIO()
-                    with pd.ExcelWriter(buf_m, engine="xlsxwriter") as writer:
-                        df_m.to_excel(writer, sheet_name=sheet_name_seguro, index=False)
-
-                    st.download_button(
-                        label=f"📊 Descargar Planilla de {mes_nom} en Excel (.xlsx)",
-                        data=buf_m.getvalue(),
-                        file_name=f"Reporte_Gmail_{mes_nom.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        use_container_width=True,
-                        type="secondary",
-                        key=f"dl_gmail_ind_{mes_nom}"
-                    )
-                else:
-                    st.info(f"No hay registros para {mes_nom}.")
-
-        st.divider()
-
-        # --- GESTIÓN Y EDICIÓN (CON CLAVES 100% ÚNICAS) ---
-        st.markdown("#### ⚙️ Gestionar / Actualizar Registros (Organizados por Mes)")
-        
-        for mes_nombre, lista_regs in sorted(registros_por_mes.items()):
-            if not lista_regs:
-                continue
-
-            with st.expander(f"📅 Gestión Mes: {mes_nombre} ({len(lista_regs)} registros)", expanded=(mes_nombre == "Diciembre")):
-                for idx_local, row_g in enumerate(lista_regs):
-                    real_idx = registros_gmail.index(row_g)
-                    id_g = str(row_g.get("id", real_idx))
-                    clave_unica = f"{mes_nombre}_{idx_local}_{id_g}_{real_idx}"
-                    
-                    asunto_v = str(row_g.get("asunto", ""))
-                    etapa_preview = str(row_g.get("etapa_proceso", "Sin etapa"))
-                    ot_preview = str(row_g.get("nro_ot", ""))
-                    
-                    clave_fecha_real = "FECHA DE ENVIO DE PRESUPUESTO"
-                    for k in row_g.keys():
-                        if "fecha" in str(k).lower():
-                            clave_fecha_real = k
-                            break
-
-                    titulo_exp = f"✉️ {asunto_v or 'Sin Asunto'} | OT: {ot_preview or 'S/N'} ({etapa_preview})"
-                    
-                    with st.expander(titulo_exp, expanded=False):
-                        with st.form(key=f"form_edit_gmail_{clave_unica}"):
-                            e_asunto = st.text_input("Asunto:", value=asunto_v, key=f"asunto_g_{clave_unica}")
-                            
-                            col_e0, col_e1 = st.columns(2)
-                            e_nro_ot = col_e0.text_input("Nro OT:", value=ot_preview, key=f"ot_g_{clave_unica}")
-                            e_fecha_presup = col_e1.text_input("Fecha de Envío de Presupuesto:", value=str(row_g.get(clave_fecha_real, "")), key=f"fpres_g_{clave_unica}")
-                            
-                            col_e2, col_e3 = st.columns(2)
-                            val_trab_actual = str(row_g.get("TRABAJOS REALIZADOS", row_g.get("Trabajo realizado", ""))).strip().upper()
-                            opciones_trab_edit = TRABAJO_OPCIONES + ([val_trab_actual] if val_trab_actual and val_trab_actual not in TRABAJO_OPCIONES else [])
-                            idx_trab = opciones_trab_edit.index(val_trab_actual) if val_trab_actual in opciones_trab_edit else 0
-                            e_trabajo = col_e2.selectbox("TRABAJOS REALIZADOS", options=opciones_trab_edit, index=idx_trab, key=f"trab_g_{clave_unica}")
-                            e_inversion = col_e3.text_input("Inversión:", value=str(row_g.get("INVERSION", "")), key=f"inv_g_{clave_unica}")
-                            
-                            col_e4, col_e5 = st.columns(2)
-                            e_valor_presup = col_e4.text_input("Valor del Presupuesto:", value=str(row_g.get("VALOR DEL PRESUPUESTO", "")), key=f"vpres_g_{clave_unica}")
-                            
-                            val_etapa_actual = str(row_g.get("etapa_proceso", "Pendiente de aprobacion")).strip()
-                            opciones_etapa_edit = ETAPAS_OPCIONES + ([val_etapa_actual] if val_etapa_actual and val_etapa_actual not in ETAPAS_OPCIONES else [])
-                            idx_etapa = opciones_etapa_edit.index(val_etapa_actual) if val_etapa_actual in opciones_etapa_edit else 0
-                            e_etapa = col_e5.selectbox("Etapa Proceso:", options=opciones_etapa_edit, index=idx_etapa, key=f"etapa_g_{clave_unica}")
-
-                            e_observaciones = st.text_area("OBSERVACIONES:", value=str(row_g.get("OBSERVACIONES", row_g.get("observaciones", ""))), key=f"obs_g_{clave_unica}")
-
-                            col_ge1, col_ge2 = st.columns(2)
-                            if col_ge1.form_submit_button("💾 Guardar Cambios", type="primary", use_container_width=True):
-                                if ws_gmail:
-                                    try:
-                                        rows_all = ws_gmail.get_all_values()
-                                        fila_encontrada = False
-                                        for i_r, rw in enumerate(rows_all[1:], start=2):
-                                            if rw and len(rw) > 0 and rw[0].strip() == asunto_v.strip():
-                                                ws_gmail.update_cell(i_r, 1, e_asunto.strip())
-                                                ws_gmail.update_cell(i_r, 2, e_nro_ot.strip())
-                                                ws_gmail.update_cell(i_r, 3, e_fecha_presup.strip())
-                                                ws_gmail.update_cell(i_r, 4, e_trabajo.strip())
-                                                ws_gmail.update_cell(i_r, 5, e_inversion.strip())
-                                                ws_gmail.update_cell(i_r, 6, e_valor_presup.strip())
-                                                ws_gmail.update_cell(i_r, 7, e_etapa.strip())
-                                                ws_gmail.update_cell(i_r, 8, e_observaciones.strip())
-                                                fila_encontrada = True
-                                                break
-                                        if fila_encontrada:
-                                            st.success("¡Registro actualizado!")
-                                            st.rerun()
-                                    except Exception as err_upd:
-                                        st.error(f"Error: {err_upd}")
-                            
-                            if col_ge2.form_submit_button("🗑️ Borrar Registro", use_container_width=True):
-                                if ws_gmail:
-                                    try:
-                                        rows_all = ws_gmail.get_all_values()
-                                        for i_r, rw in enumerate(rows_all[1:], start=2):
-                                            if rw and len(rw) > 0 and rw[0].strip() == asunto_v.strip():
-                                                ws_gmail.delete_rows(i_r)
-                                                st.success("¡Borrado!")
-                                                st.rerun()
-                                    except Exception as err_del:
-                                        st.error(f"Error: {err_del}")
-    else:
-        st.info("No hay registros en el seguimiento de Gmail.")
-
-    st.divider()
-
-    # --- FORMULARIO NUEVO REGISTRO ---
-    st.markdown("#### ➕ Agregar Nuevo Registro de Gmail")
-    with st.form("form_add_gmail_completo", clear_on_submit=True):
-        nuevo_asunto = st.text_input("Asunto:")
-        cg0, cg1 = st.columns(2)
-        nuevo_nro_ot = cg0.text_input("Nro OT:")
-        nueva_fecha_presup = cg1.text_input("Fecha de Envío de Presupuesto (ej: 02/12/2026):")
-        
-        cg2, cg3 = st.columns(2)
-        nuevo_trabajo = cg2.selectbox("TRABAJOS REALIZADOS", options=["", "SI", "NO"], index=0)
-        nueva_inversion = cg3.text_input("Inversión:")
-        
-        cg4, cg5 = st.columns(2)
-        nuevo_valor_presup = cg4.text_input("Valor del Presupuesto:")
-        nueva_etapa = cg5.selectbox("Etapa Proceso:", options=ETAPAS_OPCIONES, index=0)
-        nuevo_observaciones = st.text_area("OBSERVACIONES:")
-
-        if st.form_submit_button("Guardar Nuevo Registro", type="primary", use_container_width=True):
-            if ws_gmail:
-                ws_gmail.append_row([
-                    nuevo_asunto.strip(),
-                    nuevo_nro_ot.strip(),
-                    nueva_fecha_presup.strip(),
-                    nuevo_trabajo.strip(),
-                    nueva_inversion.strip(),
-                    nuevo_valor_presup.strip(),
-                    nueva_etapa.strip(),
-                    nuevo_observaciones.strip()
-                ])
-                st.success("¡Guardado con éxito!")
-                st.rerun()
 # ==========================================
 # 5. GMAIL
 # ==========================================
@@ -1442,19 +1176,19 @@ with tab_gmail:
 # ==========================================
 with tab_agua_luz:
     st.header("⚡💧 Control Mensual de Servicios — Capillas")
-    
+
     CAPILLAS_LUZ_BASE = [
-        "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur", 
-        "Capilla Itati", "Capilla Empedrado", "Capilla Alberdi", "Capilla Barrio 1", 
-        "Capilla Barrio 2", "Capilla Barrio 3", "Capilla Barrio 4", "Capilla Guiraldes", 
+        "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur",
+        "Capilla Itati", "Capilla Empedrado", "Capilla Alberdi", "Capilla Barrio 1",
+        "Capilla Barrio 2", "Capilla Barrio 3", "Capilla Barrio 4", "Capilla Guiraldes",
         "Capilla La Leonesa", "Capilla General San Martin"
     ]
 
     CAPILLAS_AGUA_BASE = [
-        "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur", 
-        "Capilla Itati", "Capilla Empedrado", "Capilla Bella Vista", "Capilla Goya", 
-        "Capilla Esquina", "Capilla Alberdi", "Capilla Barrio 1", "Capilla Barrio 2", 
-        "Capilla Barrio 3", "Capilla Barrio 4", "Capilla Guiraldes", "Capilla La Leonesa", 
+        "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur",
+        "Capilla Itati", "Capilla Empedrado", "Capilla Bella Vista", "Capilla Goya",
+        "Capilla Esquina", "Capilla Alberdi", "Capilla Barrio 1", "Capilla Barrio 2",
+        "Capilla Barrio 3", "Capilla Barrio 4", "Capilla Guiraldes", "Capilla La Leonesa",
         "Capilla General San Martin", "Capilla Puerto Tirol", "Capilla El Colorado"
     ]
 
@@ -1475,7 +1209,6 @@ with tab_agua_luz:
     except Exception:
         ws_agua = None
 
-    # --- LECTURA SEGURA DE LUZ (AGRUPADA POR MES + DATOS BASE POR CAPILLA) ---
     datos_luz_por_mes = {}
     base_info_luz = {}
     capillas_luz_sheets = []
@@ -1488,7 +1221,7 @@ with tab_agua_luz:
                     cap_val = rw[0].strip()
                     if cap_val not in capillas_luz_sheets:
                         capillas_luz_sheets.append(cap_val)
-                    
+
                     usr_v = rw[1].strip() if len(rw) > 1 else ""
                     dir_v = rw[2].strip() if len(rw) > 2 else ""
                     med_v = rw[3].strip() if len(rw) > 3 else ""
@@ -1517,7 +1250,6 @@ with tab_agua_luz:
 
     CAPILLAS_LUZ = list(dict.fromkeys(CAPILLAS_LUZ_BASE + capillas_luz_sheets))
 
-    # --- LECTURA SEGURA DE AGUA (AGRUPADA POR MES + DATOS BASE POR CAPILLA) ---
     datos_agua_por_mes = {}
     base_info_agua = {}
     capillas_agua_sheets = []
@@ -1530,7 +1262,7 @@ with tab_agua_luz:
                     cap_val = rw[0].strip()
                     if cap_val not in capillas_agua_sheets:
                         capillas_agua_sheets.append(cap_val)
-                    
+
                     usr_v = rw[1].strip() if len(rw) > 1 else ""
                     dir_v = rw[2].strip() if len(rw) > 2 else ""
                     sum_v = rw[3].strip() if len(rw) > 3 else ""
@@ -1572,7 +1304,7 @@ with tab_agua_luz:
         "Seleccionar meses para Excel General de Luz:",
         options=meses_luz_disponibles,
         default=["Diciembre", "Noviembre"],
-        key="multi_luz_gen"
+        key="tab6_multi_luz_gen"
     )
 
     filas_luz_gen = []
@@ -1605,7 +1337,7 @@ with tab_agua_luz:
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
             type="primary",
-            key="btn_dl_luz_gen"
+            key="tab6_btn_dl_luz_gen"
         )
 
     for mes_nom in meses_luz_disponibles:
@@ -1638,17 +1370,17 @@ with tab_agua_luz:
                 file_name=f"Reporte_Luz_{mes_nom}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
-                key=f"dl_luz_{mes_nom}"
+                key=f"tab6_dl_luz_{mes_nom}"
             )
 
     with st.expander("⚙️ Cargar Pago Mensual / Actualizar o Agregar Capilla (Luz)"):
         col_sel_l1, col_sel_l2 = st.columns(2)
-        mes_luz_sel = col_sel_l1.selectbox("📅 Mes del Pago (Luz):", options=MESES_SERVICIOS, index=0, key="mes_luz_form")
+        mes_luz_sel = col_sel_l1.selectbox("📅 Mes del Pago (Luz):", options=MESES_SERVICIOS, index=0, key="tab6_mes_luz_form")
         opciones_luz_sel = CAPILLAS_LUZ + ["➕ Agregar nueva capilla..."]
-        cap_luz_sel = col_sel_l2.selectbox("Seleccionar Capilla (Luz):", options=opciones_luz_sel, key="ges_luz_cap")
-        
+        cap_luz_sel = col_sel_l2.selectbox("Seleccionar Capilla (Luz):", options=opciones_luz_sel, key="tab6_ges_luz_cap")
+
         if cap_luz_sel == "➕ Agregar nueva capilla...":
-            cap_luz_final = st.text_input("Nombre de la nueva Capilla (Luz):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_luz").strip()
+            cap_luz_final = st.text_input("Nombre de la nueva Capilla (Luz):", placeholder="Ej: Capilla San Cayetano", key="tab6_nueva_cap_luz").strip()
             reg_actual_luz = {}
             base_l = {}
         else:
@@ -1656,21 +1388,21 @@ with tab_agua_luz:
             reg_actual_luz = datos_luz_por_mes.get(mes_luz_sel, {}).get(cap_luz_final, {})
             base_l = base_info_luz.get(cap_luz_final, {})
 
-        with st.form("form_gestion_luz"):
+        with st.form("tab6_form_gestion_luz"):
             col_lu1, col_lu2 = st.columns(2)
-            usr_luz = col_lu1.text_input("Usuario / Titular (Luz):", value=str(reg_actual_luz.get("usuario") or base_l.get("usuario", "")))
-            dir_luz = col_lu2.text_input("Dirección (Luz):", value=str(reg_actual_luz.get("direccion") or base_l.get("direccion", "")))
+            usr_luz = col_lu1.text_input("Usuario / Titular (Luz):", value=str(reg_actual_luz.get("usuario") or base_l.get("usuario", "")), key="tab6_usr_luz")
+            dir_luz = col_lu2.text_input("Dirección (Luz):", value=str(reg_actual_luz.get("direccion") or base_l.get("direccion", "")), key="tab6_dir_luz")
 
-            med_luz = st.text_input("Nro de Medidor de Luz:", value=str(reg_actual_luz.get("nro_medidor") or base_l.get("nro_medidor", "")))
-            
+            med_luz = st.text_input("Nro de Medidor de Luz:", value=str(reg_actual_luz.get("nro_medidor") or base_l.get("nro_medidor", "")), key="tab6_med_luz")
+
             col_l1, col_l2 = st.columns(2)
-            pag_luz = col_l1.text_input(f"Monto Pagado en {mes_luz_sel} ($):", value=str(reg_actual_luz.get("pagado", "")))
-            
+            pag_luz = col_l1.text_input(f"Monto Pagado en {mes_luz_sel} ($):", value=str(reg_actual_luz.get("pagado", "")), key="tab6_pag_luz")
+
             val_m_luz = str(reg_actual_luz.get("mail_enviado", "")).strip().upper()
             idx_ml = 1 if val_m_luz == "SI" else (2 if val_m_luz == "NO" else 0)
-            mail_luz = col_l2.selectbox("Mail Enviado:", options=["", "SI", "NO"], index=idx_ml)
+            mail_luz = col_l2.selectbox("Mail Enviado:", options=["", "SI", "NO"], index=idx_ml, key="tab6_mail_luz")
 
-            obs_luz = st.text_area("Observaciones Luz:", value=str(reg_actual_luz.get("observaciones", "")))
+            obs_luz = st.text_area("Observaciones Luz:", value=str(reg_actual_luz.get("observaciones", "")), key="tab6_obs_luz")
 
             if st.form_submit_button(f"💾 Guardar Pago de Luz ({mes_luz_sel})", type="primary", use_container_width=True):
                 if not cap_luz_final:
@@ -1710,7 +1442,7 @@ with tab_agua_luz:
         "Seleccionar meses para Excel General de Agua:",
         options=meses_agua_disponibles,
         default=["Diciembre", "Noviembre"],
-        key="multi_agua_gen"
+        key="tab6_multi_agua_gen"
     )
 
     filas_agua_gen = []
@@ -1744,7 +1476,7 @@ with tab_agua_luz:
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
             type="primary",
-            key="btn_dl_agua_gen"
+            key="tab6_btn_dl_agua_gen"
         )
 
     for mes_nom in meses_agua_disponibles:
@@ -1778,17 +1510,17 @@ with tab_agua_luz:
                 file_name=f"Reporte_Agua_{mes_nom}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
-                key=f"dl_agua_{mes_nom}"
+                key=f"tab6_dl_agua_{mes_nom}"
             )
 
     with st.expander("⚙️ Cargar Pago Mensual / Actualizar o Agregar Capilla (Agua)"):
         col_sel_a1, col_sel_a2 = st.columns(2)
-        mes_agua_sel = col_sel_a1.selectbox("📅 Mes del Pago (Agua):", options=MESES_SERVICIOS, index=0, key="mes_agua_form")
+        mes_agua_sel = col_sel_a1.selectbox("📅 Mes del Pago (Agua):", options=MESES_SERVICIOS, index=0, key="tab6_mes_agua_form")
         opciones_agua_sel = CAPILLAS_AGUA + ["➕ Agregar nueva capilla..."]
-        cap_agua_sel = col_sel_a2.selectbox("Seleccionar Capilla (Agua):", options=opciones_agua_sel, key="ges_agua_cap")
-        
+        cap_agua_sel = col_sel_a2.selectbox("Seleccionar Capilla (Agua):", options=opciones_agua_sel, key="tab6_ges_agua_cap")
+
         if cap_agua_sel == "➕ Agregar nueva capilla...":
-            cap_agua_final = st.text_input("Nombre de la nueva Capilla (Agua):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_agua").strip()
+            cap_agua_final = st.text_input("Nombre de la nueva Capilla (Agua):", placeholder="Ej: Capilla San Cayetano", key="tab6_nueva_cap_agua").strip()
             reg_actual_agua = {}
             base_a = {}
         else:
@@ -1796,23 +1528,23 @@ with tab_agua_luz:
             reg_actual_agua = datos_agua_por_mes.get(mes_agua_sel, {}).get(cap_agua_final, {})
             base_a = base_info_agua.get(cap_agua_final, {})
 
-        with st.form("form_gestion_agua"):
+        with st.form("tab6_form_gestion_agua"):
             col_au1, col_au2 = st.columns(2)
-            usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario") or base_a.get("usuario", "")))
-            dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion") or base_a.get("direccion", "")))
+            usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario") or base_a.get("usuario", "")), key="tab6_usr_agua")
+            dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion") or base_a.get("direccion", "")), key="tab6_dir_agua")
 
             col_am1, col_am2 = st.columns(2)
-            sum_agua = col_am1.text_input("Nro de Suministro (Agua):", value=str(reg_actual_agua.get("nro_suministro") or base_a.get("nro_suministro", "")))
-            med_agua = col_am2.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor") or base_a.get("nro_medidor", "")))
-            
+            sum_agua = col_am1.text_input("Nro de Suministro (Agua):", value=str(reg_actual_agua.get("nro_suministro") or base_a.get("nro_suministro", "")), key="tab6_sum_agua")
+            med_agua = col_am2.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor") or base_a.get("nro_medidor", "")), key="tab6_med_agua")
+
             col_a1, col_a2 = st.columns(2)
-            pag_agua = col_a1.text_input(f"Monto Pagado en {mes_agua_sel} ($):", value=str(reg_actual_agua.get("pagado", "")))
-            
+            pag_agua = col_a1.text_input(f"Monto Pagado en {mes_agua_sel} ($):", value=str(reg_actual_agua.get("pagado", "")), key="tab6_pag_agua")
+
             val_m_agua = str(reg_actual_agua.get("mail_enviado", "")).strip().upper()
             idx_ma = 1 if val_m_agua == "SI" else (2 if val_m_agua == "NO" else 0)
-            mail_agua = col_a2.selectbox("Mail Enviado (Agua):", options=["", "SI", "NO"], index=idx_ma)
+            mail_agua = col_a2.selectbox("Mail Enviado (Agua):", options=["", "SI", "NO"], index=idx_ma, key="tab6_mail_agua")
 
-            obs_agua = st.text_area("Observaciones Agua:", value=str(reg_actual_agua.get("observaciones", "")))
+            obs_agua = st.text_area("Observaciones Agua:", value=str(reg_actual_agua.get("observaciones", "")), key="tab6_obs_agua")
 
             if st.form_submit_button(f"💾 Guardar Pago de Agua ({mes_agua_sel})", type="primary", use_container_width=True):
                 if not cap_agua_final:
