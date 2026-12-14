@@ -1171,10 +1171,10 @@ with tab_gmail:
                 st.success("¡Guardado con éxito!")
                 st.rerun()
 # ==========================================
-# 6. AGUA Y LUZ / SECTORES SEPARADOS E IDENTICOS
+# 6. AGUA Y LUZ / CONTROL MENSUAL POR SERVICIO
 # ==========================================
 with tab_agua_luz:
-    st.header("⚡💧 Control de Servicios Separados — Capillas")
+    st.header("⚡💧 Control Mensual de Servicios — Capillas")
     
     CAPILLAS_LUZ_BASE = [
         "Capilla Costanera", "Capilla Armenia", "Capilla Laguna Seca", "Capilla Mendoza al sur", 
@@ -1191,6 +1191,11 @@ with tab_agua_luz:
         "Capilla General San Martin", "Capilla Puerto Tirol", "Capilla El Colorado"
     ]
 
+    MESES_SERVICIOS = [
+        "Diciembre", "Noviembre", "Octubre", "Septiembre", "Agosto", "Julio",
+        "Junio", "Mayo", "Abril", "Marzo", "Febrero", "Enero"
+    ]
+
     ws_agua = None
     ws_luz = None
     try:
@@ -1203,9 +1208,11 @@ with tab_agua_luz:
     except Exception:
         ws_agua = None
 
-    # Lectura segura por filas + detección automática de nuevas capillas cargadas en Sheets
-    datos_luz_dict = {}
+    # --- LECTURA SEGURA DE LUZ (AGRUPADA POR MES + DATOS BASE POR CAPILLA) ---
+    datos_luz_por_mes = {}
+    base_info_luz = {}
     capillas_luz_sheets = []
+
     if ws_luz:
         try:
             filas_raw_luz = ws_luz.get_all_values()
@@ -1214,21 +1221,41 @@ with tab_agua_luz:
                     cap_val = rw[0].strip()
                     if cap_val not in capillas_luz_sheets:
                         capillas_luz_sheets.append(cap_val)
-                    datos_luz_dict[cap_val] = {
-                        "usuario": rw[1].strip() if len(rw) > 1 else "",
-                        "direccion": rw[2].strip() if len(rw) > 2 else "",
-                        "nro_medidor": rw[3].strip() if len(rw) > 3 else "",
-                        "pagado": rw[4].strip() if len(rw) > 4 else "",
-                        "mail_enviado": rw[5].strip() if len(rw) > 5 else "",
-                        "observaciones": rw[6].strip() if len(rw) > 6 else ""
+                    
+                    usr_v = rw[1].strip() if len(rw) > 1 else ""
+                    dir_v = rw[2].strip() if len(rw) > 2 else ""
+                    med_v = rw[3].strip() if len(rw) > 3 else ""
+                    pag_v = rw[4].strip() if len(rw) > 4 else ""
+                    mail_v = rw[5].strip() if len(rw) > 5 else ""
+                    obs_v = rw[6].strip() if len(rw) > 6 else ""
+                    mes_v = rw[7].strip() if len(rw) > 7 and rw[7].strip() else "Noviembre"
+
+                    # Guardar datos fijos de la capilla para autocompletar meses nuevos
+                    if usr_v or dir_v or med_v:
+                        base_info_luz[cap_val] = {
+                            "usuario": usr_v or base_info_luz.get(cap_val, {}).get("usuario", ""),
+                            "direccion": dir_v or base_info_luz.get(cap_val, {}).get("direccion", ""),
+                            "nro_medidor": med_v or base_info_luz.get(cap_val, {}).get("nro_medidor", "")
+                        }
+
+                    datos_luz_por_mes.setdefault(mes_v, {})[cap_val] = {
+                        "usuario": usr_v,
+                        "direccion": dir_v,
+                        "nro_medidor": med_v,
+                        "pagado": pag_v,
+                        "mail_enviado": mail_v,
+                        "observaciones": obs_v
                     }
         except Exception as e_luz:
             st.warning(f"No se pudieron leer datos de Luz: {e_luz}")
 
     CAPILLAS_LUZ = list(dict.fromkeys(CAPILLAS_LUZ_BASE + capillas_luz_sheets))
 
-    datos_agua_dict = {}
+    # --- LECTURA SEGURA DE AGUA (AGRUPADA POR MES + DATOS BASE POR CAPILLA) ---
+    datos_agua_por_mes = {}
+    base_info_agua = {}
     capillas_agua_sheets = []
+
     if ws_agua:
         try:
             filas_raw_agua = ws_agua.get_all_values()
@@ -1237,14 +1264,32 @@ with tab_agua_luz:
                     cap_val = rw[0].strip()
                     if cap_val not in capillas_agua_sheets:
                         capillas_agua_sheets.append(cap_val)
-                    datos_agua_dict[cap_val] = {
-                        "usuario": rw[1].strip() if len(rw) > 1 else "",
-                        "direccion": rw[2].strip() if len(rw) > 2 else "",
-                        "nro_suministro": rw[3].strip() if len(rw) > 3 else "",
-                        "nro_medidor": rw[4].strip() if len(rw) > 4 else "",
-                        "pagado": rw[5].strip() if len(rw) > 5 else "",
-                        "mail_enviado": rw[6].strip() if len(rw) > 6 else "",
-                        "observaciones": rw[7].strip() if len(rw) > 7 else ""
+                    
+                    usr_v = rw[1].strip() if len(rw) > 1 else ""
+                    dir_v = rw[2].strip() if len(rw) > 2 else ""
+                    sum_v = rw[3].strip() if len(rw) > 3 else ""
+                    med_v = rw[4].strip() if len(rw) > 4 else ""
+                    pag_v = rw[5].strip() if len(rw) > 5 else ""
+                    mail_v = rw[6].strip() if len(rw) > 6 else ""
+                    obs_v = rw[7].strip() if len(rw) > 7 else ""
+                    mes_v = rw[8].strip() if len(rw) > 8 and rw[8].strip() else "Noviembre"
+
+                    if usr_v or dir_v or sum_v or med_v:
+                        base_info_agua[cap_val] = {
+                            "usuario": usr_v or base_info_agua.get(cap_val, {}).get("usuario", ""),
+                            "direccion": dir_v or base_info_agua.get(cap_val, {}).get("direccion", ""),
+                            "nro_suministro": sum_v or base_info_agua.get(cap_val, {}).get("nro_suministro", ""),
+                            "nro_medidor": med_v or base_info_agua.get(cap_val, {}).get("nro_medidor", "")
+                        }
+
+                    datos_agua_por_mes.setdefault(mes_v, {})[cap_val] = {
+                        "usuario": usr_v,
+                        "direccion": dir_v,
+                        "nro_suministro": sum_v,
+                        "nro_medidor": med_v,
+                        "pagado": pag_v,
+                        "mail_enviado": mail_v,
+                        "observaciones": obs_v
                     }
         except Exception as e_agua:
             st.warning(f"No se pudieron leer datos de Agua: {e_agua}")
@@ -1255,55 +1300,107 @@ with tab_agua_luz:
     # SECCIÓN 1: ⚡ SECTOR LUZ
     # ==========================================
     st.subheader("⚡ Sector Luz (Energía Eléctrica)")
-    
-    filas_luz = []
-    for cap in CAPILLAS_LUZ:
-        reg = datos_luz_dict.get(cap, {})
-        filas_luz.append({
-            "Capilla": cap,
-            "Usuario / Titular": reg.get("usuario", ""),
-            "Dirección": reg.get("direccion", ""),
-            "Nro Medidor": reg.get("nro_medidor", ""),
-            "Monto Pagado ($)": reg.get("pagado", ""),
-            "Mail Enviado": reg.get("mail_enviado", ""),
-            "Observaciones": reg.get("observaciones", "")
-        })
 
-    df_luz = pd.DataFrame(filas_luz)
-    st.dataframe(df_luz, use_container_width=True, hide_index=True)
-
-    buffer_excel_luz = io.BytesIO()
-    with pd.ExcelWriter(buffer_excel_luz, engine="xlsxwriter") as writer:
-        df_luz.to_excel(writer, sheet_name="Servicio_Luz", index=False)
-
-    st.download_button(
-        label="📊 Descargar Planilla de Luz en Excel (.xlsx)",
-        data=buffer_excel_luz.getvalue(),
-        file_name=f"Reporte_Luz_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True
+    # Descarga Consolidada Luz
+    meses_luz_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_luz_por_mes.keys())))
+    meses_luz_gen = st.multiselect(
+        "Seleccionar meses para Excel General de Luz:",
+        options=meses_luz_disponibles,
+        default=["Diciembre", "Noviembre"],
+        key="multi_luz_gen"
     )
 
-    with st.expander("⚙️ Gestionar / Actualizar o Agregar Capilla (Luz)"):
+    filas_luz_gen = []
+    for m_sel in meses_luz_gen:
+        regs_m = datos_luz_por_mes.get(m_sel, {})
+        for cap in CAPILLAS_LUZ:
+            reg = regs_m.get(cap, {})
+            base = base_info_luz.get(cap, {})
+            filas_luz_gen.append({
+                "Mes": m_sel,
+                "Capilla": cap,
+                "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                "Monto Pagado ($)": reg.get("pagado", ""),
+                "Mail Enviado": reg.get("mail_enviado", ""),
+                "Observaciones": reg.get("observaciones", "")
+            })
+
+    if filas_luz_gen:
+        df_luz_gen = pd.DataFrame(filas_luz_gen)
+        buf_luz_gen = io.BytesIO()
+        with pd.ExcelWriter(buf_luz_gen, engine="xlsxwriter") as writer:
+            df_luz_gen.to_excel(writer, sheet_name="Luz_Consolidado", index=False)
+
+        st.download_button(
+            label=f"📊 Descargar Planilla GENERAL de Luz ({len(meses_luz_gen)} meses seleccionados)",
+            data=buf_luz_gen.getvalue(),
+            file_name=f"Reporte_Luz_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            type="primary"
+        )
+
+    # Planillas individuales por mes (Luz)
+    for mes_nom in meses_luz_disponibles:
+        regs_mes_actual = datos_luz_por_mes.get(mes_nom, {})
+        filas_luz_m = []
+        for cap in CAPILLAS_LUZ:
+            reg = regs_mes_actual.get(cap, {})
+            base = base_info_luz.get(cap, {})
+            filas_luz_m.append({
+                "Capilla": cap,
+                "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                "Monto Pagado ($)": reg.get("pagado", ""),
+                "Mail Enviado": reg.get("mail_enviado", ""),
+                "Observaciones": reg.get("observaciones", "")
+            })
+
+        with st.expander(f"📁 Planilla de Luz — {mes_nom}", expanded=(mes_nom == "Diciembre")):
+            df_lm = pd.DataFrame(filas_luz_m)
+            st.dataframe(df_lm, use_container_width=True, hide_index=True)
+
+            buf_lm = io.BytesIO()
+            with pd.ExcelWriter(buf_lm, engine="xlsxwriter") as writer:
+                df_lm.to_excel(writer, sheet_name=f"Luz_{mes_nom}"[:31], index=False)
+
+            st.download_button(
+                label=f"📊 Descargar Planilla de Luz - {mes_nom} (.xlsx)",
+                data=buf_lm.getvalue(),
+                file_name=f"Reporte_Luz_{mes_nom}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key=f"dl_luz_{mes_nom}"
+            )
+
+    # Formulario de carga/edición por mes (Luz)
+    with st.expander("⚙️ Cargar Pago Mensual / Actualizar o Agregar Capilla (Luz)"):
+        col_sel_l1, col_sel_l2 = st.columns(2)
+        mes_luz_sel = col_sel_l1.selectbox("📅 Mes del Pago (Luz):", options=MESES_SERVICIOS, index=0, key="mes_luz_form")
         opciones_luz_sel = CAPILLAS_LUZ + ["➕ Agregar nueva capilla..."]
-        cap_luz_sel = st.selectbox("Seleccionar Capilla (Luz):", options=opciones_luz_sel, key="ges_luz_cap")
+        cap_luz_sel = col_sel_l2.selectbox("Seleccionar Capilla (Luz):", options=opciones_luz_sel, key="ges_luz_cap")
         
         if cap_luz_sel == "➕ Agregar nueva capilla...":
             cap_luz_final = st.text_input("Nombre de la nueva Capilla (Luz):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_luz").strip()
             reg_actual_luz = {}
+            base_l = {}
         else:
             cap_luz_final = cap_luz_sel
-            reg_actual_luz = datos_luz_dict.get(cap_luz_final, {})
+            reg_actual_luz = datos_luz_por_mes.get(mes_luz_sel, {}).get(cap_luz_final, {})
+            base_l = base_info_luz.get(cap_luz_final, {})
 
         with st.form("form_gestion_luz"):
             col_lu1, col_lu2 = st.columns(2)
-            usr_luz = col_lu1.text_input("Usuario / Titular (Luz):", value=str(reg_actual_luz.get("usuario", "")))
-            dir_luz = col_lu2.text_input("Dirección (Luz):", value=str(reg_actual_luz.get("direccion", "")))
+            usr_luz = col_lu1.text_input("Usuario / Titular (Luz):", value=str(reg_actual_luz.get("usuario") or base_l.get("usuario", "")))
+            dir_luz = col_lu2.text_input("Dirección (Luz):", value=str(reg_actual_luz.get("direccion") or base_l.get("direccion", "")))
 
-            med_luz = st.text_input("Nro de Medidor de Luz:", value=str(reg_actual_luz.get("nro_medidor", "")))
+            med_luz = st.text_input("Nro de Medidor de Luz:", value=str(reg_actual_luz.get("nro_medidor") or base_l.get("nro_medidor", "")))
             
             col_l1, col_l2 = st.columns(2)
-            pag_luz = col_l1.text_input("Monto Pagado ($):", value=str(reg_actual_luz.get("pagado", "")))
+            pag_luz = col_l1.text_input(f"Monto Pagado en {mes_luz_sel} ($):", value=str(reg_actual_luz.get("pagado", "")))
             
             val_m_luz = str(reg_actual_luz.get("mail_enviado", "")).strip().upper()
             idx_ml = 1 if val_m_luz == "SI" else (2 if val_m_luz == "NO" else 0)
@@ -1311,14 +1408,15 @@ with tab_agua_luz:
 
             obs_luz = st.text_area("Observaciones Luz:", value=str(reg_actual_luz.get("observaciones", "")))
 
-            if st.form_submit_button("💾 Guardar Datos de Luz", type="primary", use_container_width=True):
+            if st.form_submit_button(f"💾 Guardar Pago de Luz ({mes_luz_sel})", type="primary", use_container_width=True):
                 if not cap_luz_final:
                     st.warning("⚠️ Por favor escribí el nombre de la nueva capilla antes de guardar.")
                 elif ws_luz:
                     rows_l = ws_luz.get_all_values()
                     encontrado = False
                     for i_r, rw in enumerate(rows_l[1:], start=2):
-                        if rw and rw[0].strip() == cap_luz_final:
+                        mes_fila = rw[7].strip() if len(rw) > 7 and rw[7].strip() else "Noviembre"
+                        if rw and rw[0].strip() == cap_luz_final and mes_fila == mes_luz_sel:
                             ws_luz.update_cell(i_r, 1, cap_luz_final)
                             ws_luz.update_cell(i_r, 2, usr_luz.strip())
                             ws_luz.update_cell(i_r, 3, dir_luz.strip())
@@ -1326,14 +1424,15 @@ with tab_agua_luz:
                             ws_luz.update_cell(i_r, 5, pag_luz.strip())
                             ws_luz.update_cell(i_r, 6, mail_luz)
                             ws_luz.update_cell(i_r, 7, obs_luz.strip())
+                            ws_luz.update_cell(i_r, 8, mes_luz_sel)
                             encontrado = True
                             break
                     if not encontrado:
-                        ws_luz.append_row([cap_luz_final, usr_luz.strip(), dir_luz.strip(), med_luz.strip(), pag_luz.strip(), mail_luz, obs_luz.strip()])
-                    st.success(f"¡Datos de Luz para {cap_luz_final} guardados!")
+                        ws_luz.append_row([cap_luz_final, usr_luz.strip(), dir_luz.strip(), med_luz.strip(), pag_luz.strip(), mail_luz, obs_luz.strip(), mes_luz_sel])
+                    st.success(f"¡Datos de Luz ({mes_luz_sel}) para {cap_luz_final} guardados!")
                     st.rerun()
                 else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_luz' con columnas: capilla | usuario | direccion | nro_medidor | pagado | mail_enviado | observaciones")
+                    st.error("⚠️ Creá la pestaña 'medidores_luz' con columnas: capilla | usuario | direccion | nro_medidor | pagado | mail_enviado | observaciones | mes")
 
     st.divider()
 
@@ -1341,58 +1440,111 @@ with tab_agua_luz:
     # SECCIÓN 2: 💧 SECTOR AGUA
     # ==========================================
     st.subheader("💧 Sector Agua (Suministro de Agua)")
-    
-    filas_agua = []
-    for cap in CAPILLAS_AGUA:
-        reg = datos_agua_dict.get(cap, {})
-        filas_agua.append({
-            "Capilla": cap,
-            "Usuario / Titular": reg.get("usuario", ""),
-            "Dirección": reg.get("direccion", ""),
-            "Nro de Suministro": reg.get("nro_suministro", ""),
-            "Nro Medidor": reg.get("nro_medidor", ""),
-            "Monto Pagado ($)": reg.get("pagado", ""),
-            "Mail Enviado": reg.get("mail_enviado", ""),
-            "Observaciones": reg.get("observaciones", "")
-        })
 
-    df_agua = pd.DataFrame(filas_agua)
-    st.dataframe(df_agua, use_container_width=True, hide_index=True)
-
-    buffer_excel_agua = io.BytesIO()
-    with pd.ExcelWriter(buffer_excel_agua, engine="xlsxwriter") as writer:
-        df_agua.to_excel(writer, sheet_name="Servicio_Agua", index=False)
-
-    st.download_button(
-        label="📊 Descargar Planilla de Agua en Excel (.xlsx)",
-        data=buffer_excel_agua.getvalue(),
-        file_name=f"Reporte_Agua_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True
+    # Descarga Consolidada Agua
+    meses_agua_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_agua_por_mes.keys())))
+    meses_agua_gen = st.multiselect(
+        "Seleccionar meses para Excel General de Agua:",
+        options=meses_agua_disponibles,
+        default=["Diciembre", "Noviembre"],
+        key="multi_agua_gen"
     )
 
-    with st.expander("⚙️ Gestionar / Actualizar o Agregar Capilla (Agua)"):
+    filas_agua_gen = []
+    for m_sel in meses_agua_gen:
+        regs_m = datos_agua_por_mes.get(m_sel, {})
+        for cap in CAPILLAS_AGUA:
+            reg = regs_m.get(cap, {})
+            base = base_info_agua.get(cap, {})
+            filas_agua_gen.append({
+                "Mes": m_sel,
+                "Capilla": cap,
+                "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                "Nro de Suministro": reg.get("nro_suministro") or base.get("nro_suministro", ""),
+                "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                "Monto Pagado ($)": reg.get("pagado", ""),
+                "Mail Enviado": reg.get("mail_enviado", ""),
+                "Observaciones": reg.get("observaciones", "")
+            })
+
+    if filas_agua_gen:
+        df_agua_gen = pd.DataFrame(filas_agua_gen)
+        buf_agua_gen = io.BytesIO()
+        with pd.ExcelWriter(buf_agua_gen, engine="xlsxwriter") as writer:
+            df_agua_gen.to_excel(writer, sheet_name="Agua_Consolidado", index=False)
+
+        st.download_button(
+            label=f"📊 Descargar Planilla GENERAL de Agua ({len(meses_agua_gen)} meses seleccionados)",
+            data=buf_agua_gen.getvalue(),
+            file_name=f"Reporte_Agua_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            type="primary"
+        )
+
+    # Planillas individuales por mes (Agua)
+    for mes_nom in meses_agua_disponibles:
+        regs_mes_actual = datos_agua_por_mes.get(mes_nom, {})
+        filas_agua_m = []
+        for cap in CAPILLAS_AGUA:
+            reg = regs_mes_actual.get(cap, {})
+            base = base_info_agua.get(cap, {})
+            filas_agua_m.append({
+                "Capilla": cap,
+                "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                "Nro de Suministro": reg.get("nro_suministro") or base.get("nro_suministro", ""),
+                "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                "Monto Pagado ($)": reg.get("pagado", ""),
+                "Mail Enviado": reg.get("mail_enviado", ""),
+                "Observaciones": reg.get("observaciones", "")
+            })
+
+        with st.expander(f"📁 Planilla de Agua — {mes_nom}", expanded=(mes_nom == "Diciembre")):
+            df_am = pd.DataFrame(filas_agua_m)
+            st.dataframe(df_am, use_container_width=True, hide_index=True)
+
+            buf_am = io.BytesIO()
+            with pd.ExcelWriter(buf_am, engine="xlsxwriter") as writer:
+                df_am.to_excel(writer, sheet_name=f"Agua_{mes_nom}"[:31], index=False)
+
+            st.download_button(
+                label=f"📊 Descargar Planilla de Agua - {mes_nom} (.xlsx)",
+                data=buf_am.getvalue(),
+                file_name=f"Reporte_Agua_{mes_nom}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key=f"dl_agua_{mes_nom}"
+            )
+
+    # Formulario de carga/edición por mes (Agua)
+    with st.expander("⚙️ Cargar Pago Mensual / Actualizar o Agregar Capilla (Agua)"):
+        col_sel_a1, col_sel_a2 = st.columns(2)
+        mes_agua_sel = col_sel_a1.selectbox("📅 Mes del Pago (Agua):", options=MESES_SERVICIOS, index=0, key="mes_agua_form")
         opciones_agua_sel = CAPILLAS_AGUA + ["➕ Agregar nueva capilla..."]
-        cap_agua_sel = st.selectbox("Seleccionar Capilla (Agua):", options=opciones_agua_sel, key="ges_agua_cap")
+        cap_agua_sel = col_sel_a2.selectbox("Seleccionar Capilla (Agua):", options=opciones_agua_sel, key="ges_agua_cap")
         
         if cap_agua_sel == "➕ Agregar nueva capilla...":
             cap_agua_final = st.text_input("Nombre de la nueva Capilla (Agua):", placeholder="Ej: Capilla San Cayetano", key="nueva_cap_agua").strip()
             reg_actual_agua = {}
+            base_a = {}
         else:
             cap_agua_final = cap_agua_sel
-            reg_actual_agua = datos_agua_dict.get(cap_agua_final, {})
+            reg_actual_agua = datos_agua_por_mes.get(mes_agua_sel, {}).get(cap_agua_final, {})
+            base_a = base_info_agua.get(cap_agua_final, {})
 
         with st.form("form_gestion_agua"):
             col_au1, col_au2 = st.columns(2)
-            usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario", "")))
-            dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion", "")))
+            usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario") or base_a.get("usuario", "")))
+            dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion") or base_a.get("direccion", "")))
 
             col_am1, col_am2 = st.columns(2)
-            sum_agua = col_am1.text_input("Nro de Suministro (Agua):", value=str(reg_actual_agua.get("nro_suministro", "")))
-            med_agua = col_am2.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor", "")))
+            sum_agua = col_am1.text_input("Nro de Suministro (Agua):", value=str(reg_actual_agua.get("nro_suministro") or base_a.get("nro_suministro", "")))
+            med_agua = col_am2.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor") or base_a.get("nro_medidor", "")))
             
             col_a1, col_a2 = st.columns(2)
-            pag_agua = col_a1.text_input("Monto Pagado ($):", value=str(reg_actual_agua.get("pagado", "")))
+            pag_agua = col_a1.text_input(f"Monto Pagado en {mes_agua_sel} ($):", value=str(reg_actual_agua.get("pagado", "")))
             
             val_m_agua = str(reg_actual_agua.get("mail_enviado", "")).strip().upper()
             idx_ma = 1 if val_m_agua == "SI" else (2 if val_m_agua == "NO" else 0)
@@ -1400,14 +1552,15 @@ with tab_agua_luz:
 
             obs_agua = st.text_area("Observaciones Agua:", value=str(reg_actual_agua.get("observaciones", "")))
 
-            if st.form_submit_button("💾 Guardar Datos de Agua", type="primary", use_container_width=True):
+            if st.form_submit_button(f"💾 Guardar Pago de Agua ({mes_agua_sel})", type="primary", use_container_width=True):
                 if not cap_agua_final:
                     st.warning("⚠️ Por favor escribí el nombre de la nueva capilla antes de guardar.")
                 elif ws_agua:
                     rows_a = ws_agua.get_all_values()
                     encontrado_a = False
                     for i_r, rw in enumerate(rows_a[1:], start=2):
-                        if rw and rw[0].strip() == cap_agua_final:
+                        mes_fila_a = rw[8].strip() if len(rw) > 8 and rw[8].strip() else "Noviembre"
+                        if rw and rw[0].strip() == cap_agua_final and mes_fila_a == mes_agua_sel:
                             ws_agua.update_cell(i_r, 1, cap_agua_final)
                             ws_agua.update_cell(i_r, 2, usr_agua.strip())
                             ws_agua.update_cell(i_r, 3, dir_agua.strip())
@@ -1416,11 +1569,12 @@ with tab_agua_luz:
                             ws_agua.update_cell(i_r, 6, pag_agua.strip())
                             ws_agua.update_cell(i_r, 7, mail_agua)
                             ws_agua.update_cell(i_r, 8, obs_agua.strip())
+                            ws_agua.update_cell(i_r, 9, mes_agua_sel)
                             encontrado_a = True
                             break
                     if not encontrado_a:
-                        ws_agua.append_row([cap_agua_final, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
-                    st.success(f"¡Datos de Agua para {cap_agua_final} guardados!")
+                        ws_agua.append_row([cap_agua_final, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip(), mes_agua_sel])
+                    st.success(f"¡Datos de Agua ({mes_agua_sel}) para {cap_agua_final} guardados!")
                     st.rerun()
                 else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones")
+                    st.error("⚠️ Creá la pestaña 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones | mes")
