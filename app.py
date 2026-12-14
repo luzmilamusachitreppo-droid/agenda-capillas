@@ -1206,33 +1206,43 @@ with tab_agua_luz:
     registros_luz = ws_luz.get_all_records() if ws_luz else []
     registros_agua = ws_agua.get_all_records() if ws_agua else []
 
+   # Lectura segura sin depender de get_all_records() (evita errores por encabezados vacíos/duplicados)
     datos_luz_dict = {}
-    for r in registros_luz:
-        cap_val = str(r.get("capilla") or r.get("Capilla") or "").strip()
-        if cap_val:
-            datos_luz_dict[cap_val] = {
-                "usuario": str(r.get("usuario") or r.get("Usuario") or r.get("Usuario / Titular") or ""),
-                "direccion": str(r.get("direccion") or r.get("Dirección") or r.get("Direccion") or ""),
-                "nro_medidor": str(r.get("nro_medidor") or r.get("Nro Medidor") or r.get("Medidor") or ""),
-                "pagado": str(r.get("pagado") or r.get("Pagado") or ""),
-                "mail_enviado": str(r.get("mail_enviado") or r.get("Mail Enviado") or ""),
-                "observaciones": str(r.get("observaciones") or r.get("Observaciones") or "")
-            }
+    if ws_luz:
+        try:
+            filas_raw_luz = ws_luz.get_all_values()
+            for rw in filas_raw_luz[1:]:
+                if rw and len(rw) > 0 and rw[0].strip():
+                    cap_val = rw[0].strip()
+                    datos_luz_dict[cap_val] = {
+                        "usuario": rw[1].strip() if len(rw) > 1 else "",
+                        "direccion": rw[2].strip() if len(rw) > 2 else "",
+                        "nro_medidor": rw[3].strip() if len(rw) > 3 else "",
+                        "pagado": rw[4].strip() if len(rw) > 4 else "",
+                        "mail_enviado": rw[5].strip() if len(rw) > 5 else "",
+                        "observaciones": rw[6].strip() if len(rw) > 6 else ""
+                    }
+        except Exception as e_luz:
+            st.warning(f"No se pudieron leer datos de Luz: {e_luz}")
 
     datos_agua_dict = {}
-    for r in registros_agua:
-        cap_val = str(r.get("capilla") or r.get("Capilla") or "").strip()
-        if cap_val:
-            datos_agua_dict[cap_val] = {
-                "usuario": str(r.get("usuario") or r.get("Usuario") or r.get("Usuario / Titular") or ""),
-                "direccion": str(r.get("direccion") or r.get("Dirección") or r.get("Direccion") or ""),
-                "nro_suministro": str(r.get("nro_suministro") or r.get("Nro de Suministro") or r.get("Nro Suministro") or r.get("Suministro") or ""),
-                "nro_medidor": str(r.get("nro_medidor") or r.get("Nro Medidor") or r.get("Medidor") or ""),
-                "pagado": str(r.get("pagado") or r.get("Pagado") or ""),
-                "mail_enviado": str(r.get("mail_enviado") or r.get("Mail Enviado") or ""),
-                "observaciones": str(r.get("observaciones") or r.get("Observaciones") or "")
-            }
-
+    if ws_agua:
+        try:
+            filas_raw_agua = ws_agua.get_all_values()
+            for rw in filas_raw_agua[1:]:
+                if rw and len(rw) > 0 and rw[0].strip():
+                    cap_val = rw[0].strip()
+                    datos_agua_dict[cap_val] = {
+                        "usuario": rw[1].strip() if len(rw) > 1 else "",
+                        "direccion": rw[2].strip() if len(rw) > 2 else "",
+                        "nro_suministro": rw[3].strip() if len(rw) > 3 else "",
+                        "nro_medidor": rw[4].strip() if len(rw) > 4 else "",
+                        "pagado": rw[5].strip() if len(rw) > 5 else "",
+                        "mail_enviado": rw[6].strip() if len(rw) > 6 else "",
+                        "observaciones": rw[7].strip() if len(rw) > 7 else ""
+                    }
+        except Exception as e_agua:
+            st.warning(f"No se pudieron leer datos de Agua: {e_agua}")
     # ==========================================
     # SECCIÓN 1: ⚡ SECTOR LUZ
     # ==========================================
