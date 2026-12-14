@@ -1395,4 +1395,4 @@ with tab_agua_luz:
                     st.success(f"¡Datos de Agua para {cap_agua_sel} guardados!")
                     st.rerun()
                 else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones")
+                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_medidor | nro_suministro | pagado | mail_enviado | observaciones")
