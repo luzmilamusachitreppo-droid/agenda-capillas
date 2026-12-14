@@ -1203,10 +1203,7 @@ with tab_agua_luz:
     except Exception:
         ws_agua = None
 
-    registros_luz = ws_luz.get_all_records() if ws_luz else []
-    registros_agua = ws_agua.get_all_records() if ws_agua else []
-
-   # Lectura segura sin depender de get_all_records() (evita errores por encabezados vacíos/duplicados)
+    # Lectura segura por filas (tolerante a encabezados vacíos o modificados)
     datos_luz_dict = {}
     if ws_luz:
         try:
@@ -1243,6 +1240,7 @@ with tab_agua_luz:
                     }
         except Exception as e_agua:
             st.warning(f"No se pudieron leer datos de Agua: {e_agua}")
+
     # ==========================================
     # SECCIÓN 1: ⚡ SECTOR LUZ
     # ==========================================
