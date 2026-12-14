@@ -1386,5 +1386,5 @@ with tab_agua_luz:
                         ws_agua.append_row([cap_agua_sel, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
                     st.success(f"¡Datos de Agua para {cap_agua_sel} guardados!")
                     st.rerun()
-                else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones") mail_enviado | observaciones")
+               else:
+                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones")
