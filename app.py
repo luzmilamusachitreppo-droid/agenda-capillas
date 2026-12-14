@@ -1226,6 +1226,7 @@ with tab_agua_luz:
             datos_agua_dict[cap_val] = {
                 "usuario": str(r.get("usuario") or r.get("Usuario") or r.get("Usuario / Titular") or ""),
                 "direccion": str(r.get("direccion") or r.get("Dirección") or r.get("Direccion") or ""),
+                "nro_suministro": str(r.get("nro_suministro") or r.get("Nro de Suministro") or r.get("Nro Suministro") or r.get("Suministro") or ""),
                 "nro_medidor": str(r.get("nro_medidor") or r.get("Nro Medidor") or r.get("Medidor") or ""),
                 "pagado": str(r.get("pagado") or r.get("Pagado") or ""),
                 "mail_enviado": str(r.get("mail_enviado") or r.get("Mail Enviado") or ""),
@@ -1321,6 +1322,7 @@ with tab_agua_luz:
             "Capilla": cap,
             "Usuario / Titular": reg.get("usuario", ""),
             "Dirección": reg.get("direccion", ""),
+            "Nro de Suministro": reg.get("nro_suministro", ""),
             "Nro Medidor": reg.get("nro_medidor", ""),
             "Monto Pagado ($)": reg.get("pagado", ""),
             "Mail Enviado": reg.get("mail_enviado", ""),
@@ -1351,7 +1353,9 @@ with tab_agua_luz:
             usr_agua = col_au1.text_input("Usuario / Titular (Agua):", value=str(reg_actual_agua.get("usuario", "")))
             dir_agua = col_au2.text_input("Dirección (Agua):", value=str(reg_actual_agua.get("direccion", "")))
 
-            med_agua = st.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor", "")))
+            col_am1, col_am2 = st.columns(2)
+            sum_agua = col_am1.text_input("Nro de Suministro (Agua):", value=str(reg_actual_agua.get("nro_suministro", "")))
+            med_agua = col_am2.text_input("Nro de Medidor de Agua:", value=str(reg_actual_agua.get("nro_medidor", "")))
             
             col_a1, col_a2 = st.columns(2)
             pag_agua = col_a1.text_input("Monto Pagado ($):", value=str(reg_actual_agua.get("pagado", "")))
@@ -1371,15 +1375,16 @@ with tab_agua_luz:
                             ws_agua.update_cell(i_r, 1, cap_agua_sel)
                             ws_agua.update_cell(i_r, 2, usr_agua.strip())
                             ws_agua.update_cell(i_r, 3, dir_agua.strip())
-                            ws_agua.update_cell(i_r, 4, med_agua.strip())
-                            ws_agua.update_cell(i_r, 5, pag_agua.strip())
-                            ws_agua.update_cell(i_r, 6, mail_agua)
-                            ws_agua.update_cell(i_r, 7, obs_agua.strip())
+                            ws_agua.update_cell(i_r, 4, sum_agua.strip())
+                            ws_agua.update_cell(i_r, 5, med_agua.strip())
+                            ws_agua.update_cell(i_r, 6, pag_agua.strip())
+                            ws_agua.update_cell(i_r, 7, mail_agua)
+                            ws_agua.update_cell(i_r, 8, obs_agua.strip())
                             encontrado_a = True
                             break
                     if not encontrado_a:
-                        ws_agua.append_row([cap_agua_sel, usr_agua.strip(), dir_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
+                        ws_agua.append_row([cap_agua_sel, usr_agua.strip(), dir_agua.strip(), sum_agua.strip(), med_agua.strip(), pag_agua.strip(), mail_agua, obs_agua.strip()])
                     st.success(f"¡Datos de Agua para {cap_agua_sel} guardados!")
                     st.rerun()
                 else:
-                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_medidor | pagado | mail_enviado | observaciones")
+                    st.error("⚠️ Creá una pestaña en tu Google Sheets llamada 'medidores_agua' con columnas: capilla | usuario | direccion | nro_suministro | nro_medidor | pagado | mail_enviado | observaciones") mail_enviado | observaciones")
