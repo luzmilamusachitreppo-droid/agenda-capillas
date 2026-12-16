@@ -907,8 +907,16 @@ with tab_recordatorios:
 # 5. GMAIL
 # ==========================================
 with tab_gmail:
+    import unicodedata
+
+    def norm_txt(texto):
+        if not texto:
+            return ""
+        s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii")
+        return " ".join(s.lower().strip().split())
+
     st.header("✉️ Seguimiento de Correos y Gestiones (Gmail)")
-    
+
     registros_gmail = []
     if ws_gmail:
         try:
@@ -946,6 +954,46 @@ with tab_gmail:
 
         registros_gmail_ordenados = ordenar_registros_por_fecha(registros_gmail)
 
+        # --- LUPITA BUSCADORA EN GMAIL (TODOS LOS MESES) ---
+        buscar_gmail = st.text_input(
+            "🔍 Buscar capilla, asunto o Nro OT en Gmail (muestra todos los meses):",
+            placeholder="Escribí por ejemplo: Barrio 1, Costanera, limpieza o Nro OT...",
+            key="tab5_buscar_gmail"
+        ).strip()
+
+        if buscar_gmail:
+            termino_g = norm_txt(buscar_gmail)
+            coincidencias_g = []
+            for row_g in registros_gmail_ordenados:
+                texto_fila = " ".join(str(v) for v in row_g.values())
+                if termino_g in norm_txt(texto_fila):
+                    coincidencias_g.append(row_g)
+
+            if coincidencias_g:
+                st.markdown(f"#### 🔎 Resultados en Gmail para *\"{buscar_gmail}\"* ({len(coincidencias_g)} registros en todos los meses)")
+                df_busq_g = pd.DataFrame(coincidencias_g)
+                cols_del_busq = [c for c in ["id", "estado_financiero"] if c in df_busq_g.columns]
+                if cols_del_busq:
+                    df_busq_g = df_busq_g.drop(columns=cols_del_busq)
+                st.dataframe(df_busq_g, use_container_width=True, hide_index=True)
+
+                buf_busq_g = io.BytesIO()
+                with pd.ExcelWriter(buf_busq_g, engine="xlsxwriter") as writer:
+                    df_busq_g.to_excel(writer, sheet_name="Busqueda_Gmail", index=False)
+
+                st.download_button(
+                    label=f"📊 Descargar Búsqueda de Gmail - {buscar_gmail} (.xlsx)",
+                    data=buf_busq_g.getvalue(),
+                    file_name=f"Busqueda_Gmail_{buscar_gmail.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                    key="tab5_btn_dl_busq_gmail"
+                )
+            else:
+                st.info(f"No se encontraron registros en Gmail que coincidan con \"{buscar_gmail}\".")
+
+            st.divider()
+
         # --- SECCIÓN DE DESCARGA GENERAL CON FILTRO DE MESES ---
         st.markdown("### 📥 Descarga de Planilla General Personalizada")
         st.caption("Elegí los meses que querés incluir juntos en un mismo Excel:")
@@ -956,7 +1004,7 @@ with tab_gmail:
             "Meses para el Excel General:",
             options=meses_disponibles_lista,
             default=["Noviembre", "Diciembre"],
-            key="multiselect_meses_gen"
+            key="tab5_multiselect_meses_gen"
         )
 
         registros_por_mes = {}
@@ -1005,7 +1053,8 @@ with tab_gmail:
                 file_name=f"Reporte_Gmail_Consolidado_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
-                type="primary"
+                type="primary",
+                key="tab5_btn_dl_gmail_consolidado"
             )
         else:
             st.warning("⚠️ No hay registros en los meses seleccionados para generar el Excel.")
@@ -1041,7 +1090,7 @@ with tab_gmail:
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         use_container_width=True,
                         type="secondary",
-                        key=f"dl_gmail_ind_{mes_nom}"
+                        key=f"tab5_dl_gmail_ind_{mes_nom}"
                     )
                 else:
                     st.info(f"No hay registros para {mes_nom}.")
@@ -1059,7 +1108,7 @@ with tab_gmail:
                 for idx_local, row_g in enumerate(lista_regs):
                     real_idx = registros_gmail.index(row_g)
                     id_g = str(row_g.get("id", real_idx))
-                    clave_unica = f"{mes_nombre}_{idx_local}_{id_g}_{real_idx}"
+                    clave_unica = f"tab5_{mes_nombre}_{idx_local}_{id_g}_{real_idx}"
                     
                     asunto_v = str(row_g.get("asunto", ""))
                     etapa_preview = str(row_g.get("etapa_proceso", "Sin etapa"))
@@ -1140,7 +1189,7 @@ with tab_gmail:
 
     # --- FORMULARIO NUEVO REGISTRO ---
     st.markdown("#### ➕ Agregar Nuevo Registro de Gmail")
-    with st.form("form_add_gmail_completo", clear_on_submit=True):
+    with st.form("tab5_form_add_gmail_completo", clear_on_submit=True):
         nuevo_asunto = st.text_input("Asunto:")
         cg0, cg1 = st.columns(2)
         nuevo_nro_ot = cg0.text_input("Nro OT:")
