@@ -1175,6 +1175,14 @@ with tab_gmail:
 # 6. AGUA Y LUZ / CONTROL MENSUAL POR SERVICIO
 # ==========================================
 with tab_agua_luz:
+    import unicodedata
+
+    def norm_cap(texto):
+        if not texto:
+            return ""
+        s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii")
+        return " ".join(s.lower().strip().split())
+
     st.header("⚡💧 Control Mensual de Servicios — Capillas")
 
     CAPILLAS_LUZ_BASE = [
@@ -1218,9 +1226,10 @@ with tab_agua_luz:
             filas_raw_luz = ws_luz.get_all_values()
             for rw in filas_raw_luz[1:]:
                 if rw and len(rw) > 0 and rw[0].strip():
-                    cap_val = rw[0].strip()
-                    if cap_val not in capillas_luz_sheets:
-                        capillas_luz_sheets.append(cap_val)
+                    cap_original = rw[0].strip()
+                    cap_key = norm_cap(cap_original)
+                    if cap_original not in capillas_luz_sheets:
+                        capillas_luz_sheets.append(cap_original)
 
                     usr_v = rw[1].strip() if len(rw) > 1 else ""
                     dir_v = rw[2].strip() if len(rw) > 2 else ""
@@ -1231,13 +1240,13 @@ with tab_agua_luz:
                     mes_v = rw[7].strip() if len(rw) > 7 and rw[7].strip() else "Noviembre"
 
                     if usr_v or dir_v or med_v:
-                        base_info_luz[cap_val] = {
-                            "usuario": usr_v or base_info_luz.get(cap_val, {}).get("usuario", ""),
-                            "direccion": dir_v or base_info_luz.get(cap_val, {}).get("direccion", ""),
-                            "nro_medidor": med_v or base_info_luz.get(cap_val, {}).get("nro_medidor", "")
+                        base_info_luz[cap_key] = {
+                            "usuario": usr_v or base_info_luz.get(cap_key, {}).get("usuario", ""),
+                            "direccion": dir_v or base_info_luz.get(cap_key, {}).get("direccion", ""),
+                            "nro_medidor": med_v or base_info_luz.get(cap_key, {}).get("nro_medidor", "")
                         }
 
-                    datos_luz_por_mes.setdefault(mes_v, {})[cap_val] = {
+                    datos_luz_por_mes.setdefault(mes_v, {})[cap_key] = {
                         "usuario": usr_v,
                         "direccion": dir_v,
                         "nro_medidor": med_v,
@@ -1259,9 +1268,10 @@ with tab_agua_luz:
             filas_raw_agua = ws_agua.get_all_values()
             for rw in filas_raw_agua[1:]:
                 if rw and len(rw) > 0 and rw[0].strip():
-                    cap_val = rw[0].strip()
-                    if cap_val not in capillas_agua_sheets:
-                        capillas_agua_sheets.append(cap_val)
+                    cap_original = rw[0].strip()
+                    cap_key = norm_cap(cap_original)
+                    if cap_original not in capillas_agua_sheets:
+                        capillas_agua_sheets.append(cap_original)
 
                     usr_v = rw[1].strip() if len(rw) > 1 else ""
                     dir_v = rw[2].strip() if len(rw) > 2 else ""
@@ -1273,14 +1283,14 @@ with tab_agua_luz:
                     mes_v = rw[8].strip() if len(rw) > 8 and rw[8].strip() else "Noviembre"
 
                     if usr_v or dir_v or sum_v or med_v:
-                        base_info_agua[cap_val] = {
-                            "usuario": usr_v or base_info_agua.get(cap_val, {}).get("usuario", ""),
-                            "direccion": dir_v or base_info_agua.get(cap_val, {}).get("direccion", ""),
-                            "nro_suministro": sum_v or base_info_agua.get(cap_val, {}).get("nro_suministro", ""),
-                            "nro_medidor": med_v or base_info_agua.get(cap_val, {}).get("nro_medidor", "")
+                        base_info_agua[cap_key] = {
+                            "usuario": usr_v or base_info_agua.get(cap_key, {}).get("usuario", ""),
+                            "direccion": dir_v or base_info_agua.get(cap_key, {}).get("direccion", ""),
+                            "nro_suministro": sum_v or base_info_agua.get(cap_key, {}).get("nro_suministro", ""),
+                            "nro_medidor": med_v or base_info_agua.get(cap_key, {}).get("nro_medidor", "")
                         }
 
-                    datos_agua_por_mes.setdefault(mes_v, {})[cap_val] = {
+                    datos_agua_por_mes.setdefault(mes_v, {})[cap_key] = {
                         "usuario": usr_v,
                         "direccion": dir_v,
                         "nro_suministro": sum_v,
@@ -1301,7 +1311,6 @@ with tab_agua_luz:
 
     meses_luz_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_luz_por_mes.keys())))
 
-    # --- LUPITA BUSCADORA DE CAPILLAS EN LUZ (TODOS LOS MESES) ---
     buscar_cap_luz = st.text_input(
         "🔍 Buscar capilla en Luz (muestra todos los meses):",
         placeholder="Escribí el nombre de la capilla (ej: Costanera, Barrio 1)...",
@@ -1309,15 +1318,16 @@ with tab_agua_luz:
     ).strip()
 
     if buscar_cap_luz:
-        termino_l = buscar_cap_luz.lower()
-        capillas_match_l = [c for c in CAPILLAS_LUZ if termino_l in c.lower()]
+        termino_l = norm_cap(buscar_cap_luz)
+        capillas_match_l = [c for c in CAPILLAS_LUZ if termino_l in norm_cap(c)]
         resultados_busqueda_l = []
 
         for mes_nom in meses_luz_disponibles:
             regs_mes_l = datos_luz_por_mes.get(mes_nom, {})
             for cap in capillas_match_l:
-                reg = regs_mes_l.get(cap, {})
-                base = base_info_luz.get(cap, {})
+                ck = norm_cap(cap)
+                reg = regs_mes_l.get(ck, {})
+                base = base_info_luz.get(ck, {})
                 resultados_busqueda_l.append({
                     "Mes": mes_nom,
                     "Capilla": cap,
@@ -1362,8 +1372,9 @@ with tab_agua_luz:
     for m_sel in meses_luz_gen:
         regs_m = datos_luz_por_mes.get(m_sel, {})
         for cap in CAPILLAS_LUZ:
-            reg = regs_m.get(cap, {})
-            base = base_info_luz.get(cap, {})
+            ck = norm_cap(cap)
+            reg = regs_m.get(ck, {})
+            base = base_info_luz.get(ck, {})
             filas_luz_gen.append({
                 "Mes": m_sel,
                 "Capilla": cap,
@@ -1395,8 +1406,9 @@ with tab_agua_luz:
         regs_mes_actual = datos_luz_por_mes.get(mes_nom, {})
         filas_luz_m = []
         for cap in CAPILLAS_LUZ:
-            reg = regs_mes_actual.get(cap, {})
-            base = base_info_luz.get(cap, {})
+            ck = norm_cap(cap)
+            reg = regs_mes_actual.get(ck, {})
+            base = base_info_luz.get(ck, {})
             filas_luz_m.append({
                 "Capilla": cap,
                 "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
@@ -1436,8 +1448,9 @@ with tab_agua_luz:
             base_l = {}
         else:
             cap_luz_final = cap_luz_sel
-            reg_actual_luz = datos_luz_por_mes.get(mes_luz_sel, {}).get(cap_luz_final, {})
-            base_l = base_info_luz.get(cap_luz_final, {})
+            ck_l = norm_cap(cap_luz_final)
+            reg_actual_luz = datos_luz_por_mes.get(mes_luz_sel, {}).get(ck_l, {})
+            base_l = base_info_luz.get(ck_l, {})
 
         with st.form("tab6_form_gestion_luz"):
             col_lu1, col_lu2 = st.columns(2)
@@ -1463,7 +1476,7 @@ with tab_agua_luz:
                     encontrado = False
                     for i_r, rw in enumerate(rows_l[1:], start=2):
                         mes_fila = rw[7].strip() if len(rw) > 7 and rw[7].strip() else "Noviembre"
-                        if rw and rw[0].strip() == cap_luz_final and mes_fila == mes_luz_sel:
+                        if rw and norm_cap(rw[0]) == norm_cap(cap_luz_final) and mes_fila == mes_luz_sel:
                             ws_luz.update_cell(i_r, 1, cap_luz_final)
                             ws_luz.update_cell(i_r, 2, usr_luz.strip())
                             ws_luz.update_cell(i_r, 3, dir_luz.strip())
@@ -1490,7 +1503,6 @@ with tab_agua_luz:
 
     meses_agua_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_agua_por_mes.keys())))
 
-    # --- LUPITA BUSCADORA DE CAPILLAS EN AGUA (TODOS LOS MESES) ---
     buscar_cap_agua = st.text_input(
         "🔍 Buscar capilla en Agua (muestra todos los meses):",
         placeholder="Escribí el nombre de la capilla (ej: Bella Vista, Barrio 1)...",
@@ -1498,15 +1510,16 @@ with tab_agua_luz:
     ).strip()
 
     if buscar_cap_agua:
-        termino_a = buscar_cap_agua.lower()
-        capillas_match_a = [c for c in CAPILLAS_AGUA if termino_a in c.lower()]
+        termino_a = norm_cap(buscar_cap_agua)
+        capillas_match_a = [c for c in CAPILLAS_AGUA if termino_a in norm_cap(c)]
         resultados_busqueda_a = []
 
         for mes_nom in meses_agua_disponibles:
             regs_mes_a = datos_agua_por_mes.get(mes_nom, {})
             for cap in capillas_match_a:
-                reg = regs_mes_a.get(cap, {})
-                base = base_info_agua.get(cap, {})
+                ck = norm_cap(cap)
+                reg = regs_mes_a.get(ck, {})
+                base = base_info_agua.get(ck, {})
                 resultados_busqueda_a.append({
                     "Mes": mes_nom,
                     "Capilla": cap,
@@ -1552,8 +1565,9 @@ with tab_agua_luz:
     for m_sel in meses_agua_gen:
         regs_m = datos_agua_por_mes.get(m_sel, {})
         for cap in CAPILLAS_AGUA:
-            reg = regs_m.get(cap, {})
-            base = base_info_agua.get(cap, {})
+            ck = norm_cap(cap)
+            reg = regs_m.get(ck, {})
+            base = base_info_agua.get(ck, {})
             filas_agua_gen.append({
                 "Mes": m_sel,
                 "Capilla": cap,
@@ -1586,8 +1600,9 @@ with tab_agua_luz:
         regs_mes_actual = datos_agua_por_mes.get(mes_nom, {})
         filas_agua_m = []
         for cap in CAPILLAS_AGUA:
-            reg = regs_mes_actual.get(cap, {})
-            base = base_info_agua.get(cap, {})
+            ck = norm_cap(cap)
+            reg = regs_mes_actual.get(ck, {})
+            base = base_info_agua.get(ck, {})
             filas_agua_m.append({
                 "Capilla": cap,
                 "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
@@ -1628,8 +1643,9 @@ with tab_agua_luz:
             base_a = {}
         else:
             cap_agua_final = cap_agua_sel
-            reg_actual_agua = datos_agua_por_mes.get(mes_agua_sel, {}).get(cap_agua_final, {})
-            base_a = base_info_agua.get(cap_agua_final, {})
+            ck_a = norm_cap(cap_agua_final)
+            reg_actual_agua = datos_agua_por_mes.get(mes_agua_sel, {}).get(ck_a, {})
+            base_a = base_info_agua.get(ck_a, {})
 
         with st.form("tab6_form_gestion_agua"):
             col_au1, col_au2 = st.columns(2)
@@ -1657,7 +1673,7 @@ with tab_agua_luz:
                     encontrado_a = False
                     for i_r, rw in enumerate(rows_a[1:], start=2):
                         mes_fila_a = rw[8].strip() if len(rw) > 8 and rw[8].strip() else "Noviembre"
-                        if rw and rw[0].strip() == cap_agua_final and mes_fila_a == mes_agua_sel:
+                        if rw and norm_cap(rw[0]) == norm_cap(cap_agua_final) and mes_fila_a == mes_agua_sel:
                             ws_agua.update_cell(i_r, 1, cap_agua_final)
                             ws_agua.update_cell(i_r, 2, usr_agua.strip())
                             ws_agua.update_cell(i_r, 3, dir_agua.strip())
