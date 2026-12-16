@@ -1300,6 +1300,57 @@ with tab_agua_luz:
     st.subheader("⚡ Sector Luz (Energía Eléctrica)")
 
     meses_luz_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_luz_por_mes.keys())))
+
+    # --- LUPITA BUSCADORA DE CAPILLAS EN LUZ (TODOS LOS MESES) ---
+    buscar_cap_luz = st.text_input(
+        "🔍 Buscar capilla en Luz (muestra todos los meses):",
+        placeholder="Escribí el nombre de la capilla (ej: Costanera, Barrio 1)...",
+        key="tab6_buscar_cap_luz"
+    ).strip()
+
+    if buscar_cap_luz:
+        termino_l = buscar_cap_luz.lower()
+        capillas_match_l = [c for c in CAPILLAS_LUZ if termino_l in c.lower()]
+        resultados_busqueda_l = []
+
+        for mes_nom in meses_luz_disponibles:
+            regs_mes_l = datos_luz_por_mes.get(mes_nom, {})
+            for cap in capillas_match_l:
+                reg = regs_mes_l.get(cap, {})
+                base = base_info_luz.get(cap, {})
+                resultados_busqueda_l.append({
+                    "Mes": mes_nom,
+                    "Capilla": cap,
+                    "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                    "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                    "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                    "Monto Pagado ($)": reg.get("pagado", ""),
+                    "Mail Enviado": reg.get("mail_enviado", ""),
+                    "Observaciones": reg.get("observaciones", "")
+                })
+
+        if resultados_busqueda_l:
+            st.markdown(f"#### 🔎 Resultados en Luz para *\"{buscar_cap_luz}\"* ({len(resultados_busqueda_l)} registros en todos los meses)")
+            df_busq_l = pd.DataFrame(resultados_busqueda_l)
+            st.dataframe(df_busq_l, use_container_width=True, hide_index=True)
+
+            buf_busq_l = io.BytesIO()
+            with pd.ExcelWriter(buf_busq_l, engine="xlsxwriter") as writer:
+                df_busq_l.to_excel(writer, sheet_name="Busqueda_Luz", index=False)
+
+            st.download_button(
+                label=f"📊 Descargar Búsqueda de Luz - {buscar_cap_luz} (.xlsx)",
+                data=buf_busq_l.getvalue(),
+                file_name=f"Busqueda_Luz_{buscar_cap_luz.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="tab6_btn_dl_busq_luz"
+            )
+        else:
+            st.info(f"No se encontraron capillas que coincidan con \"{buscar_cap_luz}\" en Luz.")
+
+        st.divider()
+
     meses_luz_gen = st.multiselect(
         "Seleccionar meses para Excel General de Luz:",
         options=meses_luz_disponibles,
@@ -1438,6 +1489,58 @@ with tab_agua_luz:
     st.subheader("💧 Sector Agua (Suministro de Agua)")
 
     meses_agua_disponibles = list(dict.fromkeys(["Diciembre", "Noviembre"] + list(datos_agua_por_mes.keys())))
+
+    # --- LUPITA BUSCADORA DE CAPILLAS EN AGUA (TODOS LOS MESES) ---
+    buscar_cap_agua = st.text_input(
+        "🔍 Buscar capilla en Agua (muestra todos los meses):",
+        placeholder="Escribí el nombre de la capilla (ej: Bella Vista, Barrio 1)...",
+        key="tab6_buscar_cap_agua"
+    ).strip()
+
+    if buscar_cap_agua:
+        termino_a = buscar_cap_agua.lower()
+        capillas_match_a = [c for c in CAPILLAS_AGUA if termino_a in c.lower()]
+        resultados_busqueda_a = []
+
+        for mes_nom in meses_agua_disponibles:
+            regs_mes_a = datos_agua_por_mes.get(mes_nom, {})
+            for cap in capillas_match_a:
+                reg = regs_mes_a.get(cap, {})
+                base = base_info_agua.get(cap, {})
+                resultados_busqueda_a.append({
+                    "Mes": mes_nom,
+                    "Capilla": cap,
+                    "Usuario / Titular": reg.get("usuario") or base.get("usuario", ""),
+                    "Dirección": reg.get("direccion") or base.get("direccion", ""),
+                    "Nro de Suministro": reg.get("nro_suministro") or base.get("nro_suministro", ""),
+                    "Nro Medidor": reg.get("nro_medidor") or base.get("nro_medidor", ""),
+                    "Monto Pagado ($)": reg.get("pagado", ""),
+                    "Mail Enviado": reg.get("mail_enviado", ""),
+                    "Observaciones": reg.get("observaciones", "")
+                })
+
+        if resultados_busqueda_a:
+            st.markdown(f"#### 🔎 Resultados en Agua para *\"{buscar_cap_agua}\"* ({len(resultados_busqueda_a)} registros en todos los meses)")
+            df_busq_a = pd.DataFrame(resultados_busqueda_a)
+            st.dataframe(df_busq_a, use_container_width=True, hide_index=True)
+
+            buf_busq_a = io.BytesIO()
+            with pd.ExcelWriter(buf_busq_a, engine="xlsxwriter") as writer:
+                df_busq_a.to_excel(writer, sheet_name="Busqueda_Agua", index=False)
+
+            st.download_button(
+                label=f"📊 Descargar Búsqueda de Agua - {buscar_cap_agua} (.xlsx)",
+                data=buf_busq_a.getvalue(),
+                file_name=f"Busqueda_Agua_{buscar_cap_agua.replace(' ', '_')}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="tab6_btn_dl_busq_agua"
+            )
+        else:
+            st.info(f"No se encontraron capillas que coincidan con \"{buscar_cap_agua}\" en Agua.")
+
+        st.divider()
+
     meses_agua_gen = st.multiselect(
         "Seleccionar meses para Excel General de Agua:",
         options=meses_agua_disponibles,
